@@ -14,8 +14,9 @@ from league_analyst.domain.logistic import sigmoid
 from league_analyst.domain.match import Match
 
 # Games of "no effect" mixed into every estimate, so that a 2-0 record is not read as a 100% one.
-CHAMPION_PRIOR_GAMES = 30
-PAIR_PRIOR_GAMES = 20
+# Smaller numbers predict no better on 2025-2026 games, but show edges that are too large.
+CHAMPION_PRIOR_GAMES = 300
+PAIR_PRIOR_GAMES = 200
 RATING_STEP = 0.18
 
 
