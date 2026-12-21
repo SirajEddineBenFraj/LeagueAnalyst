@@ -25,6 +25,7 @@ from league_analyst.interface.builds_api import BuildsApi
 from league_analyst.interface.jobs import Jobs
 from league_analyst.interface.pro_api import ProApi
 from league_analyst.interface.series_api import InvitesApi, PlansApi, RoomsApi
+from league_analyst.interface.videos_api import VideosApi
 from league_analyst.interface.workspace import Workspace
 
 VIDEOS = {".mp4", ".mkv", ".webm", ".mov", ".avi"}
@@ -57,6 +58,7 @@ class App:
                 *self._pro.routes,
                 *BuildsApi(self._workspace).routes,
                 *PlansApi(self._workspace.plans()).routes,
+                *VideosApi(self._workspace).routes,
                 *rooms.routes,
                 *InvitesApi(self._workspace, rooms).routes,
                 Mount("/icons", icons),

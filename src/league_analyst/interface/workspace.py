@@ -33,6 +33,7 @@ from league_analyst.infrastructure.ranked_games import ChallengerGames
 from league_analyst.infrastructure.replay_reader import RoflReader
 from league_analyst.infrastructure.riot_api import RiotMatches, load_key
 from league_analyst.infrastructure.sklearn_fitter import SklearnFitter
+from league_analyst.infrastructure.youtube import YouTube
 
 logger = logging.getLogger(__name__)
 
@@ -103,6 +104,10 @@ class Workspace:
 
     def riot(self) -> RiotMatches:
         return RiotMatches(load_key(self.riot_key), self.root / "data" / "matches")
+
+    def youtube(self) -> YouTube:
+        key = load_key(self.root / "data" / "youtube-key.txt", "YOUTUBE_API_KEY")
+        return YouTube(key, self.root / "data" / "videos")
 
     def plans(self) -> PlanStore:
         return PlanStore(self.root / "data" / "plans")

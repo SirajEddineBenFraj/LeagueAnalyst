@@ -4,6 +4,7 @@ from unittest.mock import Mock
 import pytest
 from starlette.testclient import TestClient
 
+from league_analyst.infrastructure.youtube import YouTube
 from league_analyst.interface import series_api
 from league_analyst.interface.series_api import InvitesApi, RoomsApi
 from league_analyst.interface.workspace import Workspace
@@ -72,3 +73,18 @@ def test_the_internet_option_explains_what_is_missing(
     monkeypatch.setattr(series_api.shutil, "which", Mock(return_value=None))
     answer = client.post("/api/rooms/share", json={"to": "internet"}, headers=OWN).json()
     assert "winget install" in answer["error"]
+
+
+def test_player_videos_can_be_pinned_to_a_matchup(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("YOUTUBE_API_KEY", raising=False)
+    about = {"title": "A lane", "author_name": "Someone"}
+    monkeypatch.setattr(YouTube, "_get", Mock(return_value=about))
+    lane = {"role": "top", "me": "Gnar", "them": "Jax"}
+    link = {**lane, "link": "https://youtu.be/c5ZgeZ0QdDI", "start": 12}
+    assert client.post("/api/videos/pin", json=link, headers=OWN).json()["video"]["title"]
+    found = client.post("/api/videos", json=lane, headers=OWN).json()
+    assert (found["hasKey"], found["pinned"][0]["start_second"]) == (False, 12)
+    client.post("/api/videos/unpin", json={**lane, "video": "c5ZgeZ0QdDI"}, headers=OWN)
+    assert client.post("/api/videos", json=lane, headers=OWN).json()["pinned"] == []
