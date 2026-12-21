@@ -6,7 +6,7 @@ from league_analyst.domain.draft_report import Evidence, evaluate_draft
 from league_analyst.domain.logistic import LogisticModel
 from tests.builders import draft, match
 
-MODEL = LogisticModel(intercept=0.0, weights=(1.0, 4.0, 4.0, 4.0))
+MODEL = LogisticModel(intercept=0.0, weights=(1.0, 0.0, 0.0, 0.0, 4.0, 4.0, 4.0))
 
 
 def test_an_unknown_draft_is_even_and_thin_evidence() -> None:

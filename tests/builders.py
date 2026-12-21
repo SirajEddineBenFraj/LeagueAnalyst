@@ -44,7 +44,10 @@ def simulated_season(games: int, seed: int = 1) -> list[Match]:
         swing = 90 if blue_won else -90
         golds = [(minute, swing * minute + rng.gauss(0, 1500)) for minute in (10, 15, 20, 25)]
         checkpoints = tuple(Checkpoint(minute, gold) for minute, gold in golds)
-        blue, red = (TeamDraft(f"T{t}", p) for t, p in zip(teams, picks, strict=True))
+        blue, red = (
+            TeamDraft(f"T{t}", p, {role: f"T{t}-{role}" for role in Role})
+            for t, p in zip(teams, picks, strict=True)
+        )
         played_at = START + timedelta(hours=number)
         season.append(Match(f"G{number}", played_at, Draft(blue, red), blue_won, checkpoints))
     return season
@@ -53,9 +56,9 @@ def simulated_season(games: int, seed: int = 1) -> list[Match]:
 def write_oracles_elixir(path: Path, matches: list[Match]) -> None:
     """Writes games in the layout of the real files, without the columns the project ignores."""
     stats = [f"golddiffat{minute}" for minute in (10, 15, 20, 25)]
-    fields = ["gameid", "date", "side", "position", "teamname", "champion", "result", *stats]
+    fields = ["gameid", "date", "side", "position", "teamname", "playername", "champion", "result"]
     with path.open("w", newline="", encoding="utf-8") as file:
-        writer = csv.DictWriter(file, fields)
+        writer = csv.DictWriter(file, [*fields, *stats])
         writer.writeheader()
         for game in matches:
             for side in Side:
@@ -68,7 +71,8 @@ def write_oracles_elixir(path: Path, matches: list[Match]) -> None:
                     "result": int(game.blue_won == (side is Side.BLUE)),
                 }
                 for role, champion in picked.picks.items():
-                    writer.writerow(shared | {"position": POSITIONS[role], "champion": champion})
+                    player = {"playername": picked.players.get(role), "champion": champion}
+                    writer.writerow(shared | player | {"position": POSITIONS[role]})
                 sign = 1 if side is Side.BLUE else -1
                 at = {f"golddiffat{p.minute}": sign * p.gold_lead for p in game.checkpoints}
                 writer.writerow(shared | at | {"position": "team"})

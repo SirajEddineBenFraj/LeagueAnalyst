@@ -56,10 +56,11 @@ Measured on professional games from 2025 and 2026 that the models had never seen
 
 | Question | Right | Always guessing blue |
 |---|---|---|
-| Who wins, before the game? | 63.8% of 3,376 games | about 53% |
+| Who wins, before the game? | 66.3% of 3,376 games | about 53% |
 | Who wins, from the gold at minutes 10 to 25? | 76.9% of 15,028 moments | about 53% |
 
-- **Team strength matters far more than draft.** On its own, a draft picks the winner only about 54% of the time. Half of all professional drafts are within 3 points of each other.
+- **Who is playing matters far more than what they pick.** A finished draft moves the win chance by about 3 points on average, and by more than 8 in 1 draft out of 20.
+- **What counts in a draft is how champions are doing right now.** Pairs and lane matchups add a little. How well a player knows their champion adds nothing measurable at professional level.
 - **"Questionable" is not "wrong".** A broadcast has no voice chat and shows one part of the map at a time.
 - **Barons aren't read yet.** They only show up through the gold they bring.
 - **Champions newer than the detector** (Locke, Yunara and Zaahen) are missing from the map.

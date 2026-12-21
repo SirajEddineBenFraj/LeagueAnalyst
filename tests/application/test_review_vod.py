@@ -15,7 +15,7 @@ from league_analyst.domain.review import Verdict
 PICKS = {side: {role: f"{side}-{role}" for role in Role} for side in Side}
 QUALITY = ModelQuality(1, 1.0, 0.1, 0.7)
 KNOWLEDGE = Knowledge(
-    DraftHistory(), LogisticModel(0, (1, 1, 1, 1)), QUALITY, LogisticModel(0, (0.74,)), QUALITY
+    DraftHistory(), LogisticModel(0, (1,) * 7), QUALITY, LogisticModel(0, (0.74,)), QUALITY
 )
 
 
