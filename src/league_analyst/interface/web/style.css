@@ -260,6 +260,7 @@ main { height: 100vh; overflow: auto; }
 
 .timeline { display: grid; grid-column: 1 / -1; grid-template-columns: 236px minmax(0, 1fr); gap: 14px; padding: 12px 20px 10px 14px; border-top: 1px solid var(--line); }
 .controls { display: grid; grid-template-columns: 1fr 1fr; align-content: center; gap: 6px; }
+.controls:not(:has([aria-label="Speed"])) .primary { grid-column: 1 / -1; }
 .chart { position: relative; cursor: pointer; touch-action: none; }
 .chart svg { position: absolute; display: block; }
 .chart text { fill: var(--soft); font-size: 12px; text-anchor: middle; }

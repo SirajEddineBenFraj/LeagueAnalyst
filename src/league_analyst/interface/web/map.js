@@ -47,8 +47,10 @@ function drawOutlines(canvas) {
 export function createMap(game, mine) {
   const canvas = h("canvas", { width: SIZE, height: SIZE, "aria-hidden": "true" });
   drawOutlines(canvas);
-  const falls = game.log.filter((entry) => entry.kind === "tower" && entry.x !== null);
-  const towers = Object.entries(TOWERS).flatMap(([side, list]) =>
+  const falls = game.log.filter((entry) => entry.kind === "tower");
+  // A broadcast shows how many towers fell but not which, so none are drawn then.
+  const known = falls.every((entry) => entry.x !== null);
+  const towers = Object.entries(known ? TOWERS : {}).flatMap(([side, list]) =>
     list.map(([mapX, mapY]) => {
       const [x, y] = [mapX / WIDTH, 1 - mapY / HEIGHT];
       const fall = falls.find((f) => f.side !== side && Math.hypot(f.x - x, f.y - y) < 0.02);
