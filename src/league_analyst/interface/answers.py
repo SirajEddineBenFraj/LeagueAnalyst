@@ -1,0 +1,27 @@
+"""Turns results into JSON, and expected problems into messages people can act on."""
+
+import json
+from collections.abc import Awaitable, Callable
+from typing import Any
+
+from starlette.requests import Request
+from starlette.responses import JSONResponse, Response
+
+OWN_REQUEST = "x-league-analyst"
+
+
+def answer(
+    handler: Callable[[Request], Awaitable[dict[str, Any]]],
+) -> Callable[[Request], Awaitable[Response]]:
+    async def endpoint(request: Request) -> Response:
+        # Other websites cannot set this header, so they cannot change anything here.
+        if request.method != "GET" and OWN_REQUEST not in request.headers:
+            return JSONResponse({"error": "Only the app itself can do this"}, 403)
+        try:
+            return JSONResponse(await handler(request))
+        except (KeyError, json.JSONDecodeError):
+            return JSONResponse({"error": "Something is missing from the request"}, 400)
+        except (ValueError, OSError, RuntimeError) as error:
+            return JSONResponse({"error": str(error)}, 400)
+
+    return endpoint

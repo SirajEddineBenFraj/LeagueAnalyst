@@ -1,6 +1,7 @@
 """Where the application keeps its files, and which adapters it runs on."""
 
 import logging
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from importlib.util import find_spec
 from pathlib import Path
@@ -9,16 +10,23 @@ from league_analyst.application.report import GameReport
 from league_analyst.application.review_pro import ReviewProGame
 from league_analyst.application.review_replay import ReviewReplay
 from league_analyst.application.review_vod import ReviewVod
+from league_analyst.application.study_matchup import StudyMatchup
 from league_analyst.application.train import Knowledge, TrainModels
+from league_analyst.domain.items import Item
+from league_analyst.domain.pro_games import ProGame
 from league_analyst.infrastructure.broadcast_reader import BroadcastReader
 from league_analyst.infrastructure.champions import ChampionCatalog
+from league_analyst.infrastructure.item_catalog import load_items
 from league_analyst.infrastructure.json_store import JsonStore
+from league_analyst.infrastructure.lane_source import RecordedLanes
 from league_analyst.infrastructure.layout import BroadcastLayout
 from league_analyst.infrastructure.leaguepedia import Leaguepedia
 from league_analyst.infrastructure.minimap_detector import ChampionLocator, NoLocator, YoloLocator
+from league_analyst.infrastructure.opgg import OpGg
 from league_analyst.infrastructure.oracles_elixir import OraclesElixirHistory
 from league_analyst.infrastructure.pro_library import ProLibrary
 from league_analyst.infrastructure.pro_reader import LeaguepediaReader
+from league_analyst.infrastructure.ranked_games import ChallengerGames
 from league_analyst.infrastructure.replay_reader import RoflReader
 from league_analyst.infrastructure.riot_api import RiotMatches, load_key
 from league_analyst.infrastructure.sklearn_fitter import SklearnFitter
@@ -88,8 +96,21 @@ class Workspace:
         return ReviewVod(reader, knowledge)
 
     def review_replay(self, knowledge: Knowledge) -> ReviewReplay:
-        matches = RiotMatches(load_key(self.riot_key), self.root / "data" / "matches")
-        return ReviewReplay(RoflReader(matches, self.catalog()), knowledge)
+        return ReviewReplay(RoflReader(self.riot(), self.catalog()), knowledge)
+
+    def riot(self) -> RiotMatches:
+        return RiotMatches(load_key(self.riot_key), self.root / "data" / "matches")
+
+    def opgg(self) -> OpGg:
+        return OpGg(self.root / "data" / "opgg")
+
+    def items(self) -> Mapping[int, Item]:
+        return load_items(self.champions / "item.json")
+
+    def study_matchup(self, library: Sequence[ProGame]) -> StudyMatchup:
+        lanes = RecordedLanes(self.wiki(), self.riot(), self.catalog(), self.items())
+        ranked = ChallengerGames(self.opgg(), self.riot(), self.catalog())
+        return StudyMatchup(library, lanes, ranked)
 
     @property
     def riot_key(self) -> Path:

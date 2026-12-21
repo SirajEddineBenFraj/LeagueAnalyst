@@ -62,4 +62,9 @@ def describe(events: Sequence[Event]) -> str:
     """'2 towers and 1 dragon'. Kills are left out."""
     totals = {kind: sum(e.count for e in events if e.kind is kind) for kind in OBJECTIVES}
     parts = [f"{n} {kind}{'s' if n > 1 else ''}" for kind, n in totals.items() if n]
+    return join(parts)
+
+
+def join(parts: Sequence[str]) -> str:
+    """'a, b and c'."""
     return " and ".join([", ".join(parts[:-1]), parts[-1]] if len(parts) > 1 else parts)

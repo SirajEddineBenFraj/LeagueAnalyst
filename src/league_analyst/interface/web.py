@@ -1,11 +1,7 @@
 """The app's web server. It only answers this computer."""
 
-import json
-import logging
 import re
 import threading
-from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -24,31 +20,23 @@ from league_analyst.application.train import Knowledge
 from league_analyst.domain.draft import Role, Side
 from league_analyst.domain.draft_room import DraftRoom, DraftView, Teams
 from league_analyst.infrastructure.replay_library import ReplayLibrary, SavedReplay
+from league_analyst.interface.answers import answer
+from league_analyst.interface.jobs import Jobs
+from league_analyst.interface.pro_api import ProApi
 from league_analyst.interface.workspace import Workspace
-
-logger = logging.getLogger(__name__)
 
 PAGES = Path(__file__).with_name("web")
 VIDEOS = {".mp4", ".mkv", ".webm", ".mov", ".avi"}
-OWN_REQUEST = "x-league-analyst"
 
 type Json = dict[str, Any]
-type Handler = Callable[[Request], Awaitable[Response]]
-
-
-@dataclass
-class Job:
-    """A video review running in the background."""
-
-    done: bool = False
-    error: str | None = None
 
 
 class App:
     def __init__(self, workspace: Workspace, replay_folders: tuple[Path, ...]) -> None:
         self._workspace = workspace
         self._folders = (*replay_folders, workspace.uploads)
-        self._jobs: dict[str, Job] = {}
+        self._jobs = Jobs()
+        self._pro = ProApi(workspace, self._jobs, self._load_knowledge)
         self._one_video_at_a_time = threading.Lock()
         self._library: ReplayLibrary | None = None
         self._knowledge: tuple[float, Knowledge] | None = None
@@ -57,13 +45,14 @@ class App:
         icons = StaticFiles(directory=self._workspace.champions, check_dir=False)
         return Starlette(
             routes=[
-                Route("/api/state", _answer(self.state)),
-                Route("/api/draft", _answer(self.draft), methods=["POST"]),
+                Route("/api/state", answer(self.state)),
+                Route("/api/draft", answer(self.draft), methods=["POST"]),
                 Route("/api/games/{name}", self.game),
-                Route("/api/games/{name}", _answer(self.review), methods=["POST"]),
-                Route("/api/uploads/{name}", _answer(self.upload), methods=["PUT"]),
-                Route("/api/jobs/{name}", _answer(self.job)),
+                Route("/api/games/{name}", answer(self.review), methods=["POST"]),
+                Route("/api/uploads/{name}", answer(self.upload), methods=["PUT"]),
+                Route("/api/jobs/{name}", answer(self.job)),
                 Route("/video/{name}", self.video),
+                *self._pro.routes,
                 Mount("/icons", icons),
                 Mount("/", StaticFiles(directory=PAGES, html=True)),
             ],
@@ -149,11 +138,7 @@ class App:
             start=float(body.get("start") or 0),
             end=float(body["end"]) if body.get("end") else None,
         )
-        if (job := self._jobs.get(path.stem)) is None or job.done:
-            self._jobs[path.stem] = Job()
-            threading.Thread(
-                target=self._review_video, args=(path.stem, request_), daemon=True
-            ).start()
+        self._jobs.start(path.stem, lambda: self._review_video(path.stem, request_))
         return {"game": path.stem, "done": False}
 
     async def job(self, request: Request) -> Json:
@@ -190,17 +175,9 @@ class App:
         self._workspace.report(_safe(path.stem)).save(report)
 
     def _review_video(self, name: str, request: ReviewRequest) -> None:
-        job = self._jobs[name]
-        try:
-            with self._one_video_at_a_time:
-                report = self._workspace.review_vod("worlds-2026", self._load_knowledge())(request)
-            self._workspace.report(_safe(name)).save(report)
-        except (ValueError, OSError) as error:
-            job.error = str(error)
-        except Exception:
-            logger.exception("The review of %s failed", name)
-            job.error = "Something went wrong. The terminal shows the details"
-        job.done = True
+        with self._one_video_at_a_time:
+            report = self._workspace.review_vod("worlds-2026", self._load_knowledge())(request)
+        self._workspace.report(_safe(name)).save(report)
 
     def _find(self, name: str) -> Path:
         path = self._replays().find(name) or self._workspace.uploads / Path(name).name
@@ -220,23 +197,6 @@ class App:
         if self._knowledge is None or self._knowledge[0] != version:
             self._knowledge = version, self._workspace.load_knowledge()
         return self._knowledge[1]
-
-
-def _answer(handler: Callable[[Request], Awaitable[Json]]) -> Handler:
-    """Turns results into JSON, and expected problems into messages people can act on."""
-
-    async def endpoint(request: Request) -> Response:
-        # Other websites cannot set this header, so they cannot change anything here.
-        if request.method != "GET" and OWN_REQUEST not in request.headers:
-            return JSONResponse({"error": "Only the app itself can do this"}, 403)
-        try:
-            return JSONResponse(await handler(request))
-        except (KeyError, json.JSONDecodeError):
-            return JSONResponse({"error": "Something is missing from the request"}, 400)
-        except (ValueError, OSError) as error:
-            return JSONResponse({"error": str(error)}, 400)
-
-    return endpoint
 
 
 def _summary(replay: SavedReplay, reviewed: list[str]) -> Json:

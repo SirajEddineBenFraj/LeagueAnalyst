@@ -6,9 +6,9 @@ from league_analyst.application.report import Recording
 from league_analyst.domain.draft import Side
 from league_analyst.domain.players import PlayerResult, Stat
 from league_analyst.domain.pro_games import ProGame
-from league_analyst.domain.vod import Vod, find_vod
+from league_analyst.domain.vod import Vod
 from league_analyst.infrastructure.champions import ChampionCatalog
-from league_analyst.infrastructure.leaguepedia import Leaguepedia
+from league_analyst.infrastructure.leaguepedia import Leaguepedia, vod_from
 from league_analyst.infrastructure.riot_timeline import read_pauses, read_timeline
 
 NO_DATA = (
@@ -27,7 +27,7 @@ class LeaguepediaReader:
         found = self._wiki.match(game.game_id)
         links = self._wiki.videos(game.game_id).get(game.game_id, {})
         pauses = read_pauses(found[1]) if found else ()
-        vod = find_vod(links.get("VodPB"), links.get("VodGameStart"), links.get("Vod"), pauses)
+        vod = vod_from(links, pauses)
         notes = [note for note, missing in ((NO_DATA, not found), (NO_VIDEO, not vod)) if missing]
         base = Recording(game.draft, bans=game.bans, vod=vod, note=" ".join(notes) or None)
         if not found:

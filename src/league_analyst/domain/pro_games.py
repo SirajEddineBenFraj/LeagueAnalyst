@@ -1,7 +1,7 @@
 """Finished professional games, and how to find the ones that look like a given draft."""
 
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 
 from league_analyst.domain.draft import Draft, Role, Side, TeamDraft
@@ -10,6 +10,15 @@ SAME_ROLE = 1.0
 OTHER_ROLE = 0.5
 # A game against the same enemies teaches almost as much as one with the same team.
 ENEMY_SHARE = 0.8
+
+
+@dataclass(frozen=True)
+class LaneLead:
+    """Blue minus red, at 10 and at 15 minutes."""
+
+    gold: tuple[int, int]
+    cs: tuple[int, int]
+    xp: tuple[int, int]
 
 
 @dataclass(frozen=True)
@@ -25,6 +34,13 @@ class ProGame:
     winner: Side
     seconds: int
     kills: Mapping[Side, int]
+    lanes: Mapping[Role, LaneLead] = field(default_factory=dict)
+    """Empty when the source has no numbers for the early game."""
+
+    @property
+    def has_timeline(self) -> bool:
+        """Riot shares timelines for games on its tournament servers. LPL games are not on them."""
+        return self.game_id.startswith("LOLTMNT")
 
 
 @dataclass(frozen=True)

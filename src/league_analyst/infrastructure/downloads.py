@@ -70,11 +70,12 @@ def find_match_file(listing: str, year: int) -> str:
 
 
 def download_champion_icons(folder: Path, source: str = DATA_DRAGON) -> int:
-    """Riot's official icons and names, for the current patch."""
+    """Riot's official icons, names and items, for the current patch."""
     with urllib.request.urlopen(f"{source}/api/versions.json", timeout=TIMEOUT_SECONDS) as reply:
         version = json.load(reply)[0]
     listing = folder / "champion.json"
     download(f"{source}/cdn/{version}/data/en_US/champion.json", listing)
+    download(f"{source}/cdn/{version}/data/en_US/item.json", folder / "item.json")
     champions = json.loads(listing.read_text(encoding="utf-8"))["data"]
     with ThreadPoolExecutor(max_workers=8) as pool:
         jobs = [
