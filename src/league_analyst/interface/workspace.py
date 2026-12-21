@@ -6,12 +6,14 @@ from dataclasses import dataclass
 from importlib.util import find_spec
 from pathlib import Path
 
+from league_analyst.application.learn_fights import LearnFights
 from league_analyst.application.report import GameReport
 from league_analyst.application.review_pro import ReviewProGame
 from league_analyst.application.review_replay import ReviewReplay
 from league_analyst.application.review_vod import ReviewVod
 from league_analyst.application.study_matchup import StudyMatchup
 from league_analyst.application.train import Knowledge, TrainModels
+from league_analyst.domain.engagement import FightKnowledge
 from league_analyst.domain.items import Item
 from league_analyst.domain.pro_games import ProGame
 from league_analyst.infrastructure.broadcast_reader import BroadcastReader
@@ -26,6 +28,7 @@ from league_analyst.infrastructure.opgg import OpGg
 from league_analyst.infrastructure.oracles_elixir import OraclesElixirHistory
 from league_analyst.infrastructure.plan_store import PlanStore
 from league_analyst.infrastructure.pro_builds import ProBuilds
+from league_analyst.infrastructure.pro_fights import ProFights
 from league_analyst.infrastructure.pro_library import ProLibrary
 from league_analyst.infrastructure.pro_reader import LeaguepediaReader
 from league_analyst.infrastructure.ranked_builds import RankedBuilds
@@ -33,6 +36,7 @@ from league_analyst.infrastructure.ranked_games import ChallengerGames
 from league_analyst.infrastructure.replay_reader import RoflReader
 from league_analyst.infrastructure.riot_api import RiotMatches, load_key
 from league_analyst.infrastructure.sklearn_fitter import SklearnFitter
+from league_analyst.infrastructure.youtube import YouTube
 
 logger = logging.getLogger(__name__)
 
@@ -68,6 +72,23 @@ class Workspace:
         history = self.match_history()
         return TrainModels(history, history, SklearnFitter())
 
+    @property
+    def fights(self) -> JsonStore[FightKnowledge]:
+        return JsonStore(FightKnowledge, self.root / "data" / "models" / "fights.json")
+
+    def load_fights(self) -> FightKnowledge | None:
+        """None until `league-analyst learn-fights` has run."""
+        try:
+            return self.fights.load()
+        except FileNotFoundError:
+            return None
+
+    def pro_fights(self) -> ProFights:
+        return ProFights(self.wiki(), self.pro_library().games())
+
+    def learn_fights(self) -> LearnFights:
+        return LearnFights(self.pro_fights(), SklearnFitter())
+
     def pro_library(self) -> ProLibrary:
         return ProLibrary(self.root / "data" / "pro-games.sqlite")
 
@@ -75,7 +96,8 @@ class Workspace:
         return Leaguepedia(self.root / "data" / "pro")
 
     def review_pro(self, knowledge: Knowledge) -> ReviewProGame:
-        return ReviewProGame(LeaguepediaReader(self.wiki(), self.catalog()), knowledge)
+        reader = LeaguepediaReader(self.wiki(), self.catalog())
+        return ReviewProGame(reader, knowledge, self.load_fights())
 
     @property
     def uploads(self) -> Path:
@@ -99,10 +121,15 @@ class Workspace:
         return ReviewVod(reader, knowledge)
 
     def review_replay(self, knowledge: Knowledge) -> ReviewReplay:
-        return ReviewReplay(RoflReader(self.riot(), self.catalog()), knowledge)
+        reader = RoflReader(self.riot(), self.catalog())
+        return ReviewReplay(reader, knowledge, self.load_fights())
 
     def riot(self) -> RiotMatches:
         return RiotMatches(load_key(self.riot_key), self.root / "data" / "matches")
+
+    def youtube(self) -> YouTube:
+        key = load_key(self.root / "data" / "youtube-key.txt", "YOUTUBE_API_KEY")
+        return YouTube(key, self.root / "data" / "videos")
 
     def plans(self) -> PlanStore:
         return PlanStore(self.root / "data" / "plans")

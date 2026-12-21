@@ -32,7 +32,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
     options = _parser().parse_args(arguments)
     try:
         options.run(Workspace(), options)
-    except (DownloadError, NotEnoughGamesError, OSError, ValueError) as error:
+    except (DownloadError, NotEnoughGamesError, OSError, RuntimeError, ValueError) as error:
         print(f"Error: {error}", file=sys.stderr)
         return 1
     return 0
@@ -53,6 +53,12 @@ def _parser() -> argparse.ArgumentParser:
 
     train = commands.add_parser("train", help="learn from the downloaded match data")
     train.set_defaults(run=_train)
+
+    fights = commands.add_parser("learn-fights", help="learn which fights are won, and why")
+    fights.add_argument(
+        "--games", type=int, default=900, help="how many of the newest professional games to use"
+    )
+    fights.set_defaults(run=_learn_fights)
 
     draft = commands.add_parser("draft", help="compare two drafts")
     for side in Side:
@@ -123,6 +129,17 @@ def _train(workspace: Workspace, options: argparse.Namespace) -> None:
     print(f"During the game: {_describe_quality(knowledge.win_quality)}")
     saved = workspace.pro_library().save(workspace.match_history().pro_games())
     print(f"Pro library: {saved} games")
+
+
+def _learn_fights(workspace: Workspace, options: argparse.Namespace) -> None:
+    """New games come from Leaguepedia at a gentle pace, about two each second."""
+    for left in workspace.pro_fights().collect(options.games):
+        print(f"\r{left} games to collect   ", end="", flush=True)
+    print("\rLearning from the fights...    ")
+    knowledge = workspace.learn_fights()()
+    workspace.fights.save(knowledge)
+    print(f"Knowing where everyone is: {_describe_quality(knowledge.quality)}")
+    print(f"From gold and levels only: {_describe_quality(knowledge.quality_without_positions)}")
 
 
 def _draft(workspace: Workspace, options: argparse.Namespace) -> None:

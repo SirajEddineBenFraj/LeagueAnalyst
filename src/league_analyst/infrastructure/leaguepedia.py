@@ -45,6 +45,10 @@ class Leaguepedia:
         self._last_question = 0.0
         self._one_at_a_time = threading.Lock()
 
+    @property
+    def folder(self) -> Path:
+        return self._folder
+
     def match(self, game_id: str) -> tuple[Json, Json] | None:
         """Riot's match and timeline, or None for games Riot shares no data for."""
         file = self._match_file(game_id)

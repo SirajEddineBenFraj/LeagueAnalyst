@@ -39,9 +39,9 @@ class _BusyError(Exception):
         self.seconds = min(seconds, 120)
 
 
-def load_key(file: Path) -> str | None:
-    """From the RIOT_API_KEY variable, or from a text file that git ignores."""
-    key = os.environ.get("RIOT_API_KEY") or (
+def load_key(file: Path, variable: str = "RIOT_API_KEY") -> str | None:
+    """From an environment variable, or from a text file that git ignores."""
+    key = os.environ.get(variable) or (
         file.read_text(encoding="utf-8-sig") if file.is_file() else ""
     )
     return key.strip() or None

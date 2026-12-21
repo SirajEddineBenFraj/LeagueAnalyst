@@ -6,7 +6,9 @@ from dataclasses import dataclass, field
 from league_analyst.application.train import Knowledge
 from league_analyst.domain.draft import Draft, Side
 from league_analyst.domain.draft_report import DraftReport, evaluate_draft
+from league_analyst.domain.engagement import FightKnowledge
 from league_analyst.domain.events import Event, EventKind
+from league_analyst.domain.fight_check import FightCheck, check_fights
 from league_analyst.domain.fights import FIGHT_RADIUS
 from league_analyst.domain.minimap import describe_place
 from league_analyst.domain.players import Death, PlayerReport, PlayerResult, advise
@@ -64,9 +66,13 @@ class GameReport:
     moments: tuple[Moment, ...]
     breakdown: Breakdown | None
     findings: tuple[Finding, ...]
+    fights: tuple[FightCheck, ...] = ()
+    """Empty until the app has learned about fights."""
 
 
-def build_report(recording: Recording, knowledge: Knowledge) -> GameReport:
+def build_report(
+    recording: Recording, knowledge: Knowledge, fights: FightKnowledge | None = None
+) -> GameReport:
     win = WinProbability(knowledge.win_model)
     timeline = recording.timeline
     game = Game.from_timeline(timeline, win, recording.events)
@@ -88,6 +94,7 @@ def build_report(recording: Recording, knowledge: Knowledge) -> GameReport:
         moments=moments,
         breakdown=break_down(timeline, moments, win) if timeline else None,
         findings=review_game(game),
+        fights=check_fights(timeline, game.events, fights) if fights else (),
     )
 
 

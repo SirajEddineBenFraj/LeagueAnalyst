@@ -7,7 +7,7 @@ straight line between known points, including every kill.
 
 from bisect import bisect_right
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from itertools import pairwise
 from typing import Any
 
@@ -57,6 +57,7 @@ class Track:
     gold: list[int] = field(default_factory=list)
     cs: list[int] = field(default_factory=list)
     levels: list[int] = field(default_factory=list)
+    health: list[float] = field(default_factory=list)
     places: dict[float, tuple[float, float]] = field(default_factory=dict)
     earned: list[tuple[float, int]] = field(default_factory=list)
     """Gold from kills, at the second it arrived."""
@@ -86,6 +87,7 @@ class Track:
             deaths=bisect_right(self.deaths, second),
             assists=bisect_right(self.assists, second),
             alive=not self._is_dead(second),
+            health=self.health[index],
         )
 
     def position(self, second: float) -> Position | None:
@@ -128,6 +130,7 @@ def read_timeline(
             track.gold.append(state["totalGold"])
             track.cs.append(state["minionsKilled"] + state["jungleMinionsKilled"])
             track.levels.append(state["level"])
+            track.health.append(health_of(state))
             if "position" in state:
                 track.places[second] = place_on_map(state["position"])
     events = [
@@ -136,8 +139,14 @@ def read_timeline(
     for event in events:
         _note(event, tracks)
     end = tracks[1].seconds[-1]
-    seconds = sorted({*range(0, int(end) + 1, STEP_SECONDS), *(e.second for e in events), end})
-    snapshots = {s: _snapshot(s, tracks, events, video_second(s)) for s in seconds}
+    readings = set(tracks[1].seconds)
+    seconds = sorted(
+        {*range(0, int(end) + 1, STEP_SECONDS), *(e.second for e in events), *readings}
+    )
+    snapshots = {
+        s: replace(_snapshot(s, tracks, events, video_second(s)), is_reading=s in readings)
+        for s in seconds
+    }
     return tuple(snapshots.values()), tuple(_finish(e, tracks, seconds, snapshots) for e in events)
 
 
@@ -254,6 +263,11 @@ def _finish(
         x=event.place[0] if event.place else None,
         y=event.place[1] if event.place else None,
     )
+
+
+def health_of(state: Json) -> float:
+    numbers = state.get("championStats", {})
+    return numbers["health"] / numbers["healthMax"] if numbers.get("healthMax") else 1.0
 
 
 def place_on_map(position: Json) -> tuple[float, float]:

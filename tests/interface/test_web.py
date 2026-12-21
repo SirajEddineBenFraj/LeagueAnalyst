@@ -18,6 +18,7 @@ from league_analyst.interface.workspace import Workspace
 from tests.application.test_report import KNOWLEDGE, recording
 from tests.application.test_train import train
 from tests.builders import simulated_season
+from tests.domain.test_engagement import KNOWLEDGE as FIGHTS
 from tests.domain.test_pro_games import game as pro_game
 from tests.riot_samples import CHAMPIONS, write_replay
 
@@ -91,6 +92,18 @@ def test_professional_games_can_be_searched_opened_and_compared(
     assert finish(client, "/api/pro/G1", {}) == {"game": "G1", "done": True}
     assert "no timeline" in client.get("/api/games/G1").json()["note"]
     assert "not in the library" in finish(client, "/api/pro/unknown", {})["error"]
+
+    fighters = [
+        {"champion": side, "side": side, "level": 9, "health": 1, "x": 0.5, "y": 0.5}
+        for side in ("blue", "red")
+    ]
+    drawn = {"clock": 1200, "blue_gold_lead": 0, "blue_level_lead": 0, "fighters": fighters}
+    question: dict[str, Any] = {"side": "blue", "standoff": drawn}
+    sent = client.post("/api/fight", json=question, headers=OWN)
+    assert "learn-fights" in sent.json()["error"]
+    workspace.fights.save(FIGHTS)
+    sent = client.post("/api/fight", json=question, headers=OWN)
+    assert sent.json()["engagement"]["verdict"] == "Coin flip"
 
     (workspace.champions / "item.json").write_text('{"data": {}}', encoding="utf-8")
     question = {"role": "top", "me": "top-1", "them": "top-2"}
