@@ -1,0 +1,86 @@
+import time
+from dataclasses import replace
+from typing import Any
+from unittest.mock import Mock
+
+import pytest
+from starlette.testclient import TestClient
+
+from league_analyst.domain.draft import Role
+from league_analyst.interface.workspace import Workspace
+from tests.application.test_study_matchup import Source
+from tests.domain.test_scouting import played
+from tests.interface.test_web import OWN, client, workspace
+
+__all__ = ["client", "workspace"]
+
+
+@pytest.fixture
+def scouted(client: TestClient, workspace: Workspace) -> TestClient:
+    workspace.pro_library().save([played(n, won=n % 3 == 0) for n in range(12)])
+    return client
+
+
+def test_an_opponent_can_be_scouted(scouted: TestClient) -> None:
+    answer = scouted.get("/api/scout/Us").json()
+    assert answer["scout"]["record"] == {"games": 12, "won": 4}
+    assert answer["latest"][0]["id"] == "G11"
+    assert "no games" in scouted.get("/api/scout/Nobody").json()["error"]
+
+
+def test_warns_about_champions_they_beat(scouted: TestClient) -> None:
+    pools = {"pools": {"top": ["T-top", "Gnar"]}}
+    beaten = scouted.post("/api/scout/Them/risks", json={"pools": {"top": ["Gnar"]}}, headers=OWN)
+    (risk,) = beaten.json()["risks"]
+    assert (risk["mine"], risk["theirs"], risk["record"]["won"]) == ("Gnar", "T-top", 4)
+    assert scouted.post("/api/scout/Us/risks", json=pools, headers=OWN).json()["risks"] == []
+
+
+def test_the_jungler_is_watched_in_the_background(
+    scouted: TestClient, workspace: Workspace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    games = [replace(played(n), game_id=f"LOLTMNT_{n}") for n in range(12)]
+    workspace.pro_library().save(games)
+    source = Source()
+    monkeypatch.setattr(Workspace, "lanes", lambda self: source)
+    answer: dict[str, Any] = {}
+    for _ in range(200):
+        answer = scouted.post("/api/scout/Us/jungler", json={}, headers=OWN).json()
+        if answer["done"]:
+            break
+        time.sleep(0.02)
+    assert answer["error"] is None
+    assert len(answer["jungler"]["games"]) == 8
+    assert answer["jungler"]["clears"]["games"] == 8
+    assert answer["jungler"]["games"][0]["lane"]["role"] == Role.JUNGLE
+
+
+def test_preps_squads_and_plays_are_saved(client: TestClient) -> None:
+    prep = {"opponent": "Them", "day": "2026-12-28", "best_of": 3, "done": ["scout"]}
+    assert client.put("/api/preps/them", json=prep, headers=OWN).json()["saved"]["day"]
+    squad = {"name": "Us", "players": {"top": "Me"}, "pools": {"top": ["Gnar", "Jax"]}}
+    client.put("/api/squads/mine", json=squad, headers=OWN)
+    assert client.get("/api/squads").json()["squads"]["mine"]["pools"]["top"] == ["Gnar", "Jax"]
+    mark = {"kind": "arrow", "x": 0.2, "y": 0.3, "to": [0.5, 0.5]}
+    play = {"name": "Dragon", "slides": [{"title": "Setup", "marks": [mark]}]}
+    saved = client.put("/api/plays/dragon", json=play, headers=OWN).json()["saved"]
+    assert saved["slides"][0]["marks"][0]["to"] == [0.5, 0.5]
+    wrong = {**prep, "best_of": 4}
+    assert "best of" in client.put("/api/preps/them", json=wrong, headers=OWN).json()["error"]
+
+
+def test_only_my_own_replays_open_in_league(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    player = Mock()
+    monkeypatch.setattr("league_analyst.interface.web.ReplayPlayer", lambda: player)
+    asked = {"second": 120, "player": "Me"}
+    sent = client.post("/api/league/EUW1-1234567890", json=asked, headers=OWN).json()
+    for _ in range(100):
+        if client.get(f"/api/jobs/{sent['job']}").json()["done"]:
+            break
+        time.sleep(0.01)
+    path, second, name = player.watch.call_args.args
+    assert (path.name, second, name) == ("EUW1-1234567890.rofl", 120, "Me")
+    refused = client.post("/api/league/..%5Csecret", json=asked, headers=OWN).json()
+    assert "not in your replay folder" in refused["error"]

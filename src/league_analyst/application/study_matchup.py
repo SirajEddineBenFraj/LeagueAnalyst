@@ -122,11 +122,11 @@ class StudyMatchup:
             if enough >= GAMES_PER_RESULT:
                 continue
             if lanes := self._source.open(game):
-                games.append(_read(game, side, role, lanes))
+                games.append(read_game(game, side, role, lanes))
                 pauses[game.game_id] = lanes.pauses
                 yield answer()
         videos = self._source.videos(pauses)
-        games = [_with_video(game, videos.get(game.game_id)) for game in games]
+        games = [with_video(game, videos.get(game.game_id)) for game in games]
         yield answer()
 
     def _candidates(
@@ -170,14 +170,14 @@ def _lead(game: ProGame, side: Side, role: Role) -> LaneLead | None:
     return LaneLead(gold, cs, xp)
 
 
-def _with_video(game: MatchupGame, vod: Vod | None) -> MatchupGame:
+def with_video(game: MatchupGame, vod: Vod | None) -> MatchupGame:
     if vod is None:
         return game
     pointers = tuple(replace(p, video_second=vod.second_of(p.clock)) for p in game.pointers)
     return replace(game, vod=vod, pointers=pointers)
 
 
-def _read(game: ProGame, side: Side, role: Role, lanes: Lanes) -> MatchupGame:
+def read_game(game: ProGame, side: Side, role: Role, lanes: Lanes) -> MatchupGame:
     lane = lanes.lane(side, role)
     jungle = lanes.jungle(side) if role is Role.JUNGLE else None
     mine, theirs = game.draft.side(side), game.draft.side(side.opponent)

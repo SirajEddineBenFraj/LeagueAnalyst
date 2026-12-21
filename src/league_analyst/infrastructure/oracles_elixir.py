@@ -14,6 +14,7 @@ from league_analyst.domain.draft import Draft, Role, Side, TeamDraft
 from league_analyst.domain.match import Checkpoint, Match
 from league_analyst.domain.players import Benchmarks, Stat
 from league_analyst.domain.pro_games import LaneLead, ProGame
+from league_analyst.domain.scouting import OBJECTIVES
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +38,7 @@ COLUMNS = [
     "champion",
     "result",
 ]
+PICKS = [f"pick{number}" for number in range(1, 6)]
 LANE_COLUMNS = [f"{what}diffat{at}" for what in ("gold", "cs", "xp") for at in (10, 15)]
 BANS = [f"ban{number}" for number in range(1, 6)]
 REQUIRED = ("champion", "teamname", "result")
@@ -56,7 +58,17 @@ class OraclesElixirHistory:
 
     def pro_games(self) -> Iterator[ProGame]:
         """The same games as `matches`, with what a person looking for a game wants to see."""
-        details = ["league", "patch", "game", "gamelength", "teamkills", *BANS, *LANE_COLUMNS]
+        details = [
+            "league",
+            "patch",
+            "game",
+            "gamelength",
+            "teamkills",
+            *BANS,
+            *LANE_COLUMNS,
+            *PICKS,
+        ]
+        details += [f"first{name}" for name in OBJECTIVES]
         for file in self._files:
             for game_id, rows in self._games(file, {*COLUMNS, *details}):
                 try:
@@ -132,6 +144,16 @@ def _pro_game(match: Match, rows: Sequence[Row]) -> ProGame:
         seconds=int(first["gamelength"]),
         kills={side: int(row["teamkills"]) for side, row in teams.items()},
         lanes=dict(_lane_leads(rows)),
+        pick_order={
+            side: tuple(str(row[pick]) for pick in PICKS if not pd.isna(row.get(pick)))
+            for side, row in teams.items()
+        },
+        firsts={
+            name: side
+            for name in OBJECTIVES
+            for side, row in teams.items()
+            if row.get(f"first{name}") == 1
+        },
     )
 
 
