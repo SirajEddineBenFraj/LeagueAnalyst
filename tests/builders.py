@@ -57,13 +57,15 @@ def write_oracles_elixir(path: Path, matches: list[Match]) -> None:
     """Writes games in the layout of the real files, without the columns the project ignores."""
     stats = [f"golddiffat{minute}" for minute in (10, 15, 20, 25)]
     fields = ["gameid", "date", "side", "position", "teamname", "playername", "champion", "result"]
+    numbers = {"gamelength": 1800, "total cs": 240, "totalgold": 12000, "dpm": 500, "vspm": 1}
+    numbers["deaths"] = 3
     with path.open("w", newline="", encoding="utf-8") as file:
-        writer = csv.DictWriter(file, [*fields, *stats])
+        writer = csv.DictWriter(file, [*fields, *stats, *numbers])
         writer.writeheader()
         for game in matches:
             for side in Side:
                 picked = game.draft.side(side)
-                shared = {
+                shared = numbers | {
                     "gameid": game.game_id,
                     "date": f"{game.played_at:%Y-%m-%d %H:%M:%S}",
                     "side": side.title(),

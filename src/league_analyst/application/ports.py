@@ -10,12 +10,17 @@ from league_analyst.domain.hud import HudReading
 from league_analyst.domain.logistic import LogisticModel
 from league_analyst.domain.match import Match
 from league_analyst.domain.minimap import Sighting
+from league_analyst.domain.players import Benchmarks
 
 type Picks = Mapping[Side, Mapping[Role, str]]
 
 
 class MatchHistory(Protocol):
     def matches(self) -> Iterable[Match]: ...
+
+
+class BenchmarkSource(Protocol):
+    def benchmarks(self) -> Benchmarks: ...
 
 
 class ModelFitter(Protocol):

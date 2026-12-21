@@ -10,13 +10,13 @@ from enum import StrEnum
 from typing import Protocol
 
 from league_analyst.domain.draft import Side
-from league_analyst.domain.events import OBJECTIVES, Event, find_events
+from league_analyst.domain.events import OBJECTIVES, Event, describe, find_events
 from league_analyst.domain.fights import Fight, find_fights
 from league_analyst.domain.timeline import Snapshot, snapshot_at
+from league_analyst.domain.turning_points import SETTLING_SECONDS, stake_of
 from league_analyst.domain.win_probability import WinProbability
 
 CLEAR_WIN = 2
-SETTLING_SECONDS = 10
 
 
 class Verdict(StrEnum):
@@ -45,8 +45,13 @@ class Game:
     win: WinProbability
 
     @classmethod
-    def from_timeline(cls, timeline: Sequence[Snapshot], win: WinProbability) -> "Game":
-        events = tuple(find_events(timeline))
+    def from_timeline(
+        cls,
+        timeline: Sequence[Snapshot],
+        win: WinProbability,
+        events: Sequence[Event] | None = None,
+    ) -> "Game":
+        events = tuple(find_events(timeline)) if events is None else events
         return cls(timeline, events, tuple(find_fights(events)), win)
 
     def objectives(self, side: Side, start: float, end: float) -> list[Event]:
@@ -55,6 +60,10 @@ class Game:
             for event in self.events
             if event.kind in OBJECTIVES and event.side is side and start <= event.clock <= end
         ]
+
+    def settled(self, snapshot: Snapshot) -> Snapshot:
+        """A little later, once the gold has reached the scoreboard."""
+        return snapshot_at(self.timeline, snapshot.clock + SETTLING_SECONDS)
 
     def finding(
         self,
@@ -66,8 +75,7 @@ class Game:
         advice: str,
     ) -> Finding:
         before, after = span
-        settled = snapshot_at(self.timeline, after.clock + SETTLING_SECONDS)
-        swing = self.win.change(side, before, settled)
+        swing = self.win.change(side, before, self.settled(after))
         return Finding(
             before.clock, before.video_second, side, verdict, title, reason, advice, swing
         )
@@ -132,8 +140,8 @@ class ConversionRule:
                     side,
                     Verdict.GOOD,
                     span,
-                    f"Turned a {score} fight into {_list(taken)}",
-                    f"They took {_list(taken)} within {self.window_seconds} seconds of winning.",
+                    f"Turned a {score} fight into {describe(taken)}",
+                    f"They took {describe(taken)} within {self.window_seconds} seconds of winning.",
                     "This is how leads grow. Agree on the next target before the fight ends.",
                 )
             elif game.timeline[-1].clock >= deadline:
@@ -142,16 +150,16 @@ class ConversionRule:
                     Verdict.QUESTIONABLE,
                     span,
                     f"Won a {score} fight but took nothing",
-                    f"No tower or dragon followed in the next {self.window_seconds} seconds.",
+                    f"No objective followed in the next {self.window_seconds} seconds.",
                     "While enemies are dead, push the nearest wave into a tower or start an "
                     "objective before resetting.",
                 )
 
 
-class FightFromBehindRule:
-    """An even fight favours the richer team."""
+class RiskRule:
+    """Compares what a lost fight risked with what it could have gained."""
 
-    large_deficit = 3000
+    too_risky = 0.55
 
     def review(self, game: Game) -> Iterator[Finding]:
         for fight in game.fights:
@@ -159,17 +167,25 @@ class FightFromBehindRule:
             if winner is None or fight.margin(winner) < CLEAR_WIN:
                 continue
             side = winner.opponent
-            deficit = fight.before.side(winner).gold - fight.before.side(side).gold
-            if deficit >= self.large_deficit:
-                yield game.finding(
-                    side,
-                    Verdict.QUESTIONABLE,
-                    (fight.before, fight.after),
-                    f"Lost a fight while {deficit / 1000:.1f}k gold behind",
-                    f"The enemy had more items, and won {fight.kills[winner]}-{fight.kills[side]}.",
-                    "This far behind, avoid open fights. Defend, trade side lanes, and wait for "
-                    "someone to be caught out of position.",
-                )
+            stake = stake_of(game.win, fight.before, game.settled(fight.after))
+            needed = stake.needed(side)
+            outnumbering = fight.presence and fight.presence.is_outnumbered(winner)
+            if needed < self.too_risky or outnumbering:
+                continue
+            now = game.win.of(side, fight.before)
+            best, worst = stake.if_blue_wins, stake.if_red_wins
+            if side is Side.RED:
+                best, worst = 1 - worst, 1 - best
+            yield game.finding(
+                side,
+                Verdict.QUESTIONABLE,
+                (fight.before, fight.after),
+                f"Risked a {now:.0%} position on a fight",
+                f"Winning it would have added {best - now:.0%}, and losing it cost "
+                f"{now - worst:.0%}. It had to work {needed:.0%} of the time to be worth it.",
+                "Ahead, only take fights you win far more often than you lose: with more people, "
+                "on your vision, or with key enemy ultimates down.",
+            )
 
 
 class LostLeadRule:
@@ -226,7 +242,7 @@ class TradeRule:
                     side,
                     Verdict.GOOD,
                     (event.before, event.after),
-                    f"Traded {_list([event])} for {_list(answer)}",
+                    f"Traded {describe([event])} for {describe(answer)}",
                     f"They answered the enemy's {event.kind} within {self.window_seconds} seconds.",
                     "Good map awareness: when one side of the map is lost, take the other.",
                 )
@@ -235,7 +251,7 @@ class TradeRule:
 RULES: tuple[Rule, ...] = (
     NumbersRule(),
     ConversionRule(),
-    FightFromBehindRule(),
+    RiskRule(),
     LostLeadRule(),
     TradeRule(),
 )
@@ -244,15 +260,6 @@ RULES: tuple[Rule, ...] = (
 def review_game(game: Game, rules: Iterable[Rule] = RULES) -> tuple[Finding, ...]:
     findings = [finding for rule in rules for finding in rule.review(game)]
     return tuple(sorted(findings, key=lambda finding: finding.clock))
-
-
-def _list(events: Sequence[Event]) -> str:
-    """'2 towers and 1 dragon'"""
-    totals = {
-        kind: sum(event.count for event in events if event.kind is kind) for kind in OBJECTIVES
-    }
-    parts = [f"{n} {kind}{'s' if n > 1 else ''}" for kind, n in totals.items() if n]
-    return " and ".join(parts)
 
 
 def _gains(before: Snapshot, after: Snapshot, side: Side) -> str:

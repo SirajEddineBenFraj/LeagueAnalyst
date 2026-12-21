@@ -4,9 +4,10 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from league_analyst.application.ports import MatchHistory, ModelFitter
+from league_analyst.application.ports import BenchmarkSource, MatchHistory, ModelFitter
 from league_analyst.domain.draft_history import DraftHistory
 from league_analyst.domain.logistic import LogisticModel, ModelQuality
+from league_analyst.domain.players import Benchmarks
 from league_analyst.domain.win_probability import gold_feature
 
 WARM_UP_SHARE = 0.2
@@ -27,11 +28,15 @@ class Knowledge:
     draft_quality: ModelQuality
     win_model: LogisticModel
     win_quality: ModelQuality
+    benchmarks: Benchmarks
 
 
 class TrainModels:
-    def __init__(self, source: MatchHistory, fitter: ModelFitter) -> None:
+    def __init__(
+        self, source: MatchHistory, benchmarks: BenchmarkSource, fitter: ModelFitter
+    ) -> None:
         self._source = source
+        self._benchmarks = benchmarks
         self._fitter = fitter
 
     def __call__(self) -> Knowledge:
@@ -56,6 +61,7 @@ class TrainModels:
             history,
             *fit_and_check(drafts[int(len(drafts) * WARM_UP_SHARE) :], self._fitter),
             *fit_and_check(moments, self._fitter),
+            self._benchmarks.benchmarks(),
         )
 
 

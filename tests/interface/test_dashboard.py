@@ -6,19 +6,17 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 import league_analyst.interface.dashboard as dashboard
-from league_analyst.application.review_vod import GameReport
-from league_analyst.application.train import TrainModels
+from league_analyst.application.report import GameReport
 from league_analyst.domain.draft import Role, Side
 from league_analyst.domain.draft_history import DraftHistory
 from league_analyst.domain.draft_report import evaluate_draft
 from league_analyst.domain.logistic import LogisticModel
 from league_analyst.domain.review import Finding, Verdict
 from league_analyst.domain.timeline import Snapshot, TeamState
-from league_analyst.infrastructure.sklearn_fitter import SklearnFitter
 from league_analyst.interface.dashboard import costliest
 from league_analyst.interface.player import player_html
 from league_analyst.interface.workspace import Workspace
-from tests.application.test_train import FakeHistory
+from tests.application.test_train import train
 from tests.builders import draft, simulated_season, team
 
 PAGE = Path(dashboard.__file__)
@@ -36,6 +34,13 @@ def report() -> GameReport:
     picks = draft(team("Blue <script>"), team("Red Team", "R"))
     return GameReport(
         video="missing.mp4",
+        note=None,
+        winner=None,
+        bans={},
+        players=(),
+        log=(),
+        moments=(),
+        breakdown=None,
         draft=evaluate_draft(picks, DraftHistory(), model),
         timeline=tuple(Snapshot(40 + s, s, state, state) for s in range(0, 600, 2)),
         blue_win_probability=(0.5,) * 300,
@@ -73,7 +78,7 @@ def test_a_report_from_another_version_is_explained(workspace: Workspace) -> Non
 
 
 def test_draft_lab_scores_ten_champions(workspace: Workspace) -> None:
-    workspace.knowledge.save(TrainModels(FakeHistory(simulated_season(400)), SklearnFitter())())
+    workspace.knowledge.save(train(simulated_season(400)))
     page = AppTest.from_function(_draft_page).run()
     for side, champion in ((Side.BLUE, 0), (Side.RED, 1)):
         for role in Role:

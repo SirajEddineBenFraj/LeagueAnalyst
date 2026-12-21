@@ -59,9 +59,9 @@ def _parser() -> argparse.ArgumentParser:
         )
     draft.set_defaults(run=_draft)
 
-    review = commands.add_parser("review", help="analyse one game from a tournament VOD")
-    review.add_argument("video", type=Path)
-    review.add_argument("--teams", nargs=2, required=True, metavar=("BLUE", "RED"))
+    review = commands.add_parser("review", help="analyse a replay file or a tournament VOD")
+    review.add_argument("game", type=Path, help="a .rofl replay, or a video")
+    review.add_argument("--teams", nargs=2, metavar=("BLUE", "RED"), help="needed for videos")
     review.add_argument("--start", type=_seconds, default=0.0, help="where to begin, as H:MM:SS")
     review.add_argument("--end", type=_seconds, help="where to stop, as H:MM:SS")
     review.add_argument("--layout", default="worlds-2026", help="a file in layouts/")
@@ -126,17 +126,28 @@ def _draft(workspace: Workspace, options: argparse.Namespace) -> None:
 
 
 def _review(workspace: Workspace, options: argparse.Namespace) -> None:
+    if options.game.suffix.lower() == ".rofl":
+        report = workspace.review_replay()(options.game)
+    else:
+        report = workspace.review_vod(options.layout)(_vod_request(options))
+    workspace.report(options.game.stem).save(report)
+    print(_describe_draft(report.draft))
+    if report.note:
+        print(report.note)
+    for finding in report.findings:
+        minutes, seconds = divmod(finding.clock, 60)
+        team = report.draft.side(finding.side).team
+        print(f"{minutes:02}:{seconds:02} {team}: {finding.title}")
+
+
+def _vod_request(options: argparse.Namespace) -> ReviewRequest:
+    if not options.teams:
+        raise ValueError("A video needs the team names: --teams BLUE RED")
     if (options.blue is None) != (options.red is None):
         raise ValueError("Give both --blue and --red, or neither")
     picks = {Side.BLUE: options.blue, Side.RED: options.red} if options.blue else None
     teams = dict(zip(Side, options.teams, strict=True))
-    request = ReviewRequest(options.video.resolve(), teams, picks, options.start, options.end)
-    report = workspace.review_vod(options.layout)(request)
-    workspace.report(options.video.stem).save(report)
-    print(_describe_draft(report.draft))
-    for finding in report.findings:
-        minutes, seconds = divmod(finding.clock, 60)
-        print(f"{minutes:02}:{seconds:02} {teams[finding.side]}: {finding.title}")
+    return ReviewRequest(options.game.resolve(), teams, picks, options.start, options.end)
 
 
 def _dashboard(workspace: Workspace, options: argparse.Namespace) -> None:

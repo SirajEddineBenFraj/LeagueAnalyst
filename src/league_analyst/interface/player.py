@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from league_analyst.application.review_vod import GameReport
+from league_analyst.application.report import GameReport
 from league_analyst.domain.draft import Side
 
 TEMPLATE = Path(__file__).with_name("player.html")

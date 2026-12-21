@@ -22,6 +22,20 @@ class TeamState:
     kills: int
     towers: int
     dragons: int
+    barons: int = 0
+
+
+@dataclass(frozen=True)
+class PlayerState:
+    champion: str
+    side: Side
+    level: int
+    gold: int
+    cs: int
+    kills: int
+    deaths: int
+    assists: int
+    alive: bool = True
 
 
 @dataclass(frozen=True)
@@ -31,6 +45,8 @@ class Snapshot:
     blue: TeamState
     red: TeamState
     positions: tuple[Position, ...] = ()
+    players: tuple[PlayerState, ...] = ()
+    """Only known for replays. A broadcast shows team totals."""
 
     @property
     def gold_lead(self) -> int:

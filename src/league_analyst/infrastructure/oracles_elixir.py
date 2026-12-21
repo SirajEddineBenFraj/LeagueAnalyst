@@ -12,6 +12,7 @@ import pandas as pd
 
 from league_analyst.domain.draft import Draft, Role, TeamDraft
 from league_analyst.domain.match import Checkpoint, Match
+from league_analyst.domain.players import Benchmarks, Stat
 
 logger = logging.getLogger(__name__)
 
@@ -23,6 +24,7 @@ ROLES = {
     "sup": Role.SUPPORT,
 }
 MINUTES = (10, 15, 20, 25)
+QUANTILE_STEPS = 20
 CHECKPOINT_COLUMNS = [f"golddiffat{minute}" for minute in MINUTES]
 COLUMNS = [
     "gameid",
@@ -48,6 +50,31 @@ class OraclesElixirHistory:
     def matches(self) -> Iterator[Match]:
         for file in self._files:
             yield from self._read(file)
+
+    def benchmarks(self) -> Benchmarks:
+        """What professionals reach in each role, from the worst games to the best."""
+        columns = ["position", "gamelength", "total cs", "totalgold", "dpm", "vspm", "deaths"]
+        rows = pd.concat([pd.read_csv(file, usecols=columns) for file in self._files])
+        minutes = rows["gamelength"] / 60
+        per_minute = pd.DataFrame(
+            {
+                Stat.CS: rows["total cs"] / minutes,
+                Stat.GOLD: rows["totalgold"] / minutes,
+                Stat.DAMAGE: rows["dpm"],
+                Stat.VISION: rows["vspm"],
+                Stat.DEATHS: rows["deaths"] / minutes,
+            }
+        )
+        shares = [step / QUANTILE_STEPS for step in range(QUANTILE_STEPS + 1)]
+        return Benchmarks(
+            {
+                role: {
+                    stat: tuple(per_minute.loc[rows["position"] == name, stat].quantile(shares))
+                    for stat in Stat
+                }
+                for name, role in ROLES.items()
+            }
+        )
 
     def _read(self, file: Path) -> Iterator[Match]:
         wanted = {*COLUMNS, *CHECKPOINT_COLUMNS}
