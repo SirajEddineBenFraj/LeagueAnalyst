@@ -78,11 +78,13 @@ class ProApi:
         job = self._jobs.get(name)
         if job is None or (job.error and body.get("again")):
             job = self._jobs.start(name, lambda: self._study(role, me, them))
+        # Asked before the result. Work that ends in between would leave the page with half of it.
+        done = job.done
         found = self._matchups.get((role, me, them))
         content = TypeAdapter(Matchup).dump_python(found, mode="json") if found else None
         return {
             "matchup": content,
-            "done": job.done,
+            "done": done,
             "error": job.error,
             "hasKey": self._workspace.has_riot_key(),
         }
