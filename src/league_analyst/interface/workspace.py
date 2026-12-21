@@ -35,8 +35,12 @@ class Workspace:
         return self.root / "data" / "models" / "yolo11s-minimap.pt"
 
     @property
+    def knowledge_file(self) -> Path:
+        return self.root / "data" / "models" / "knowledge.json"
+
+    @property
     def knowledge(self) -> JsonStore[Knowledge]:
-        return JsonStore(Knowledge, self.root / "data" / "models" / "knowledge.json")
+        return JsonStore(Knowledge, self.knowledge_file)
 
     def train_models(self) -> TrainModels:
         return TrainModels(
@@ -45,6 +49,11 @@ class Workspace:
 
     def report(self, name: str) -> JsonStore[GameReport]:
         return JsonStore(GameReport, self.root / "reports" / f"{name}.json")
+
+    def report_names(self) -> list[str]:
+        """Newest first."""
+        files = (self.root / "reports").glob("*.json")
+        return [file.stem for file in sorted(files, key=lambda f: f.stat().st_mtime, reverse=True)]
 
     def review_vod(self, layout: str) -> ReviewVod:
         if not (self.champions / "champion.json").is_file():

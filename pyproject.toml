@@ -17,7 +17,9 @@ dependencies = [
     "rapidocr",
     "scikit-learn",
     "scipy",
+    "starlette",
     "streamlit",
+    "uvicorn",
 ]
 
 [project.optional-dependencies]
