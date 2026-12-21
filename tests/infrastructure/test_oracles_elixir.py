@@ -13,7 +13,6 @@ def test_reads_back_every_game(tmp_path: Path) -> None:
     assert [game.draft for game in found] == [game.draft for game in season]
     assert [game.blue_won for game in found] == [game.blue_won for game in season]
     assert found[0].checkpoints[0].gold_lead == pytest.approx(season[0].checkpoints[0].gold_lead)
-    assert found[0].checkpoints[0].kill_lead == pytest.approx(season[0].checkpoints[0].kill_lead)
 
 
 def test_skips_incomplete_games(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:

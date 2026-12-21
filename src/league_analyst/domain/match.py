@@ -8,11 +8,10 @@ from league_analyst.domain.draft import Draft
 
 @dataclass(frozen=True)
 class Checkpoint:
-    """The state of a game at a given minute. Leads are blue minus red."""
+    """The gold lead at a given minute, blue minus red."""
 
     minute: int
     gold_lead: float
-    kill_lead: float
 
 
 @dataclass(frozen=True)

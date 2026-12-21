@@ -4,7 +4,9 @@ import argparse
 import logging
 import sys
 from collections.abc import Sequence
+from pathlib import Path
 
+from league_analyst.application.review_vod import ReviewRequest
 from league_analyst.application.train import NotEnoughGamesError
 from league_analyst.domain.draft import Draft, Role, Side, TeamDraft
 from league_analyst.domain.draft_report import DraftReport, evaluate_draft
@@ -54,15 +56,41 @@ def _parser() -> argparse.ArgumentParser:
             metavar="TEAM:TOP,JUNGLE,MID,BOT,SUPPORT",
         )
     draft.set_defaults(run=_draft)
+
+    review = commands.add_parser("review", help="analyse one game from a tournament VOD")
+    review.add_argument("video", type=Path)
+    review.add_argument("--teams", nargs=2, required=True, metavar=("BLUE", "RED"))
+    review.add_argument("--start", type=_seconds, default=0.0, help="where to begin, as H:MM:SS")
+    review.add_argument("--end", type=_seconds, help="where to stop, as H:MM:SS")
+    review.add_argument("--layout", default="worlds-2026", help="a file in layouts/")
+    for side in Side:
+        review.add_argument(
+            f"--{side}",
+            type=_champions,
+            metavar="TOP,JUNGLE,MID,BOT,SUPPORT",
+            help=f"the {side} champions, if the video doesn't show them clearly",
+        )
+    review.set_defaults(run=_review)
     return parser
 
 
 def _team(text: str) -> TeamDraft:
     team, _, champions = text.partition(":")
-    names = [name.strip() for name in champions.split(",")]
+    return TeamDraft(team.strip(), _champions(champions))
+
+
+def _champions(text: str) -> dict[Role, str]:
+    names = [name.strip() for name in text.split(",")]
     if len(names) != len(Role):
-        raise argparse.ArgumentTypeError("write it as Team:Top,Jungle,Mid,Bot,Support")
-    return TeamDraft(team.strip(), dict(zip(Role, names, strict=True)))
+        raise argparse.ArgumentTypeError("name five champions: Top,Jungle,Mid,Bot,Support")
+    return dict(zip(Role, names, strict=True))
+
+
+def _seconds(text: str) -> float:
+    total = 0.0
+    for part in text.split(":"):
+        total = total * 60 + float(part)
+    return total
 
 
 def _fetch(workspace: Workspace, options: argparse.Namespace) -> None:
@@ -77,21 +105,36 @@ def _fetch_vision(workspace: Workspace, options: argparse.Namespace) -> None:
 
 
 def _train(workspace: Workspace, options: argparse.Namespace) -> None:
-    knowledge = workspace.train_draft_model()()
-    workspace.draft_knowledge.save(knowledge)
-    print(f"Draft model: {_describe_quality(knowledge.quality)}")
+    knowledge = workspace.train_models()()
+    workspace.knowledge.save(knowledge)
+    print(f"Before the game: {_describe_quality(knowledge.draft_quality)}")
+    print(f"During the game: {_describe_quality(knowledge.win_quality)}")
 
 
 def _draft(workspace: Workspace, options: argparse.Namespace) -> None:
-    knowledge = workspace.draft_knowledge.load()
+    knowledge = workspace.load_knowledge()
     draft = Draft(options.blue, options.red)
-    print(_describe_draft(evaluate_draft(draft, knowledge.history, knowledge.model)))
+    print(_describe_draft(evaluate_draft(draft, knowledge.history, knowledge.draft_model)))
+
+
+def _review(workspace: Workspace, options: argparse.Namespace) -> None:
+    if (options.blue is None) != (options.red is None):
+        raise ValueError("Give both --blue and --red, or neither")
+    picks = {Side.BLUE: options.blue, Side.RED: options.red} if options.blue else None
+    teams = dict(zip(Side, options.teams, strict=True))
+    request = ReviewRequest(options.video.resolve(), teams, picks, options.start, options.end)
+    report = workspace.review_vod(options.layout)(request)
+    workspace.report(options.video.stem).save(report)
+    print(_describe_draft(report.draft))
+    for finding in report.findings:
+        minutes, seconds = divmod(finding.clock, 60)
+        print(f"{minutes:02}:{seconds:02} {teams[finding.side]}: {finding.title}")
 
 
 def _describe_quality(quality: ModelQuality) -> str:
     verdict = "better than" if quality.beats_baseline else "NO better than"
     return (
-        f"{quality.accuracy:.1%} right on {quality.games} unseen games, "
+        f"{quality.accuracy:.1%} right on {quality.games} unseen cases, "
         f"{verdict} always guessing the average "
         f"(log loss {quality.log_loss:.4f} against {quality.baseline_log_loss:.4f})"
     )
@@ -102,7 +145,7 @@ def _describe_draft(report: DraftReport) -> str:
     verdict = "Even draft" if winner is None else f"{report.side(winner).team} win the draft"
     lines = [
         f"{verdict}: {abs(report.blue_draft_edge):.1%} win probability "
-        f"({report.confidence} confidence)",
+        f"({report.evidence} evidence)",
         f"{report.blue.team} win {report.blue_win_probability:.0%} including team strength",
     ]
     for side in Side:

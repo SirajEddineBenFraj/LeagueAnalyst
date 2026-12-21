@@ -43,7 +43,7 @@ def simulated_season(games: int, seed: int = 1) -> list[Match]:
         blue_won = rng.random() < sigmoid(lead)
         swing = 90 if blue_won else -90
         golds = [(minute, swing * minute + rng.gauss(0, 1500)) for minute in (10, 15, 20, 25)]
-        checkpoints = tuple(Checkpoint(minute, gold, gold / 900) for minute, gold in golds)
+        checkpoints = tuple(Checkpoint(minute, gold) for minute, gold in golds)
         blue, red = (TeamDraft(f"T{t}", p) for t, p in zip(teams, picks, strict=True))
         played_at = START + timedelta(hours=number)
         season.append(Match(f"G{number}", played_at, Draft(blue, red), blue_won, checkpoints))
@@ -52,7 +52,7 @@ def simulated_season(games: int, seed: int = 1) -> list[Match]:
 
 def write_oracles_elixir(path: Path, matches: list[Match]) -> None:
     """Writes games in the layout of the real files, without the columns the project ignores."""
-    stats = [f"{s}at{m}" for m in (10, 15, 20, 25) for s in ("golddiff", "kills", "opp_kills")]
+    stats = [f"golddiffat{minute}" for minute in (10, 15, 20, 25)]
     fields = ["gameid", "date", "side", "position", "teamname", "champion", "result", *stats]
     with path.open("w", newline="", encoding="utf-8") as file:
         writer = csv.DictWriter(file, fields)
@@ -70,9 +70,5 @@ def write_oracles_elixir(path: Path, matches: list[Match]) -> None:
                 for role, champion in picked.picks.items():
                     writer.writerow(shared | {"position": POSITIONS[role], "champion": champion})
                 sign = 1 if side is Side.BLUE else -1
-                at = {}
-                for point in game.checkpoints:
-                    at[f"golddiffat{point.minute}"] = sign * point.gold_lead
-                    at[f"killsat{point.minute}"] = max(0.0, sign * point.kill_lead)
-                    at[f"opp_killsat{point.minute}"] = max(0.0, -sign * point.kill_lead)
+                at = {f"golddiffat{p.minute}": sign * p.gold_lead for p in game.checkpoints}
                 writer.writerow(shared | at | {"position": "team"})

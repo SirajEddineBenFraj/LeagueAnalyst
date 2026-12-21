@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from league_analyst.application.ports import MatchHistory, ModelFitter
 from league_analyst.domain.draft_history import DraftHistory
 from league_analyst.domain.logistic import LogisticModel, ModelQuality
+from league_analyst.domain.win_probability import gold_feature
 
 WARM_UP_SHARE = 0.2
 HELD_OUT_SHARE = 0.2
@@ -20,31 +21,42 @@ class NotEnoughGamesError(ValueError):
 
 
 @dataclass(frozen=True)
-class DraftKnowledge:
+class Knowledge:
     history: DraftHistory
-    model: LogisticModel
-    quality: ModelQuality
+    draft_model: LogisticModel
+    draft_quality: ModelQuality
+    win_model: LogisticModel
+    win_quality: ModelQuality
 
 
-class TrainDraftModel:
+class TrainModels:
     def __init__(self, source: MatchHistory, fitter: ModelFitter) -> None:
         self._source = source
         self._fitter = fitter
 
-    def __call__(self) -> DraftKnowledge:
+    def __call__(self) -> Knowledge:
         matches = sorted(self._source.matches(), key=lambda match: match.played_at)
         if len(matches) < MINIMUM_GAMES:
             raise NotEnoughGamesError(
                 f"Found {len(matches)} complete games, but at least {MINIMUM_GAMES} are needed"
             )
         history = DraftHistory()
-        examples: list[Example] = []
+        drafts: list[Example] = []
         for match in matches:
-            examples.append((history.features(match.draft).as_row(), match.blue_won))
+            drafts.append((history.features(match.draft).as_row(), match.blue_won))
             history.learn(match)
-        examples = examples[int(len(examples) * WARM_UP_SHARE) :]
-        model, quality = fit_and_check(examples, self._fitter)
-        return DraftKnowledge(history, model, quality)
+        moments: list[Example] = [
+            (gold_feature(point.minute, point.gold_lead), match.blue_won)
+            for match in matches
+            for point in match.checkpoints
+        ]
+        if not moments:
+            raise NotEnoughGamesError("None of these games has gold numbers by minute")
+        return Knowledge(
+            history,
+            *fit_and_check(drafts[int(len(drafts) * WARM_UP_SHARE) :], self._fitter),
+            *fit_and_check(moments, self._fitter),
+        )
 
 
 def fit_and_check(

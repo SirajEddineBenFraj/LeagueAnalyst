@@ -23,9 +23,7 @@ ROLES = {
     "sup": Role.SUPPORT,
 }
 MINUTES = (10, 15, 20, 25)
-CHECKPOINT_COLUMNS = [
-    f"{stat}at{minute}" for minute in MINUTES for stat in ("golddiff", "kills", "opp_kills")
-]
+CHECKPOINT_COLUMNS = [f"golddiffat{minute}" for minute in MINUTES]
 COLUMNS = ["gameid", "date", "side", "position", "teamname", "champion", "result"]
 REQUIRED = ("champion", "teamname", "result")
 
@@ -86,12 +84,5 @@ def _team(players: Sequence[Row]) -> TeamDraft:
 def _checkpoints(game: Sequence[Row]) -> tuple[Checkpoint, ...]:
     """Some leagues publish no minute-by-minute numbers, so this can be empty."""
     team: Row = next((r for r in game if r["position"] == "team" and r["side"] == "Blue"), {})
-    checkpoints = []
-    for minute in MINUTES:
-        gold, kills, deaths = (
-            float(team.get(f"{stat}at{minute}", "nan"))
-            for stat in ("golddiff", "kills", "opp_kills")
-        )
-        if not math.isnan(gold + kills + deaths):
-            checkpoints.append(Checkpoint(minute, gold, kills - deaths))
-    return tuple(checkpoints)
+    leads = [(minute, float(team.get(f"golddiffat{minute}", "nan"))) for minute in MINUTES]
+    return tuple(Checkpoint(minute, lead) for minute, lead in leads if not math.isnan(lead))
