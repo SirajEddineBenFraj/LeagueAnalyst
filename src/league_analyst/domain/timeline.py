@@ -36,6 +36,8 @@ class PlayerState:
     deaths: int
     assists: int
     alive: bool = True
+    health: float = 1.0
+    """The share that was left at the last reading."""
 
 
 @dataclass(frozen=True)
@@ -47,6 +49,8 @@ class Snapshot:
     positions: tuple[Position, ...] = ()
     players: tuple[PlayerState, ...] = ()
     """Only known for replays. A broadcast shows team totals."""
+    is_reading: bool = False
+    """Everything was measured at this very moment, and nothing is estimated."""
 
     @property
     def gold_lead(self) -> int:

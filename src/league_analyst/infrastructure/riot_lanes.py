@@ -23,7 +23,12 @@ from league_analyst.domain.matchup import LANE_MINUTES, Buy, LaneGame, LaneKill,
 from league_analyst.domain.minimap import describe_place
 from league_analyst.domain.pro_games import ProGame
 from league_analyst.domain.vod import Pause
-from league_analyst.infrastructure.riot_timeline import MONSTERS, place_on_map, read_pauses
+from league_analyst.infrastructure.riot_timeline import (
+    MONSTERS,
+    health_of,
+    place_on_map,
+    read_pauses,
+)
 
 type Json = dict[str, Any]
 
@@ -130,8 +135,8 @@ class LaneReader:
             xp=mine["xp"] - theirs["xp"],
             my_level=mine["level"],
             their_level=theirs["level"],
-            my_health=_health(mine),
-            their_health=_health(theirs),
+            my_health=health_of(mine),
+            their_health=health_of(theirs),
         )
 
     def _kills_between(self, me: int, them: int) -> list[LaneKill]:
@@ -281,13 +286,8 @@ class LaneReader:
         fresh = timestamp - frame["timestamp"] <= FRESH_SECONDS * 1000
         x, y = place or place_on_map(state["position"])
         level = self._level_at(number, timestamp)
-        return LanerState(champion, role, side, level, _health(state) if fresh else None, x, y)
+        return LanerState(champion, role, side, level, health_of(state) if fresh else None, x, y)
 
 
 def _cs(state: Json) -> int:
     return int(state["minionsKilled"] + state["jungleMinionsKilled"])
-
-
-def _health(state: Json) -> float:
-    numbers = state.get("championStats", {})
-    return numbers["health"] / numbers["healthMax"] if numbers.get("healthMax") else 1.0
