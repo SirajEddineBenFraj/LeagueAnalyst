@@ -1,0 +1,15 @@
+{
+  "blue_towers": [740, 27, 31, 28],
+  "blue_gold": [807, 27, 71, 28],
+  "blue_kills": [895, 21, 45, 39],
+  "red_kills": [982, 21, 46, 39],
+  "red_gold": [1042, 27, 71, 28],
+  "red_towers": [1145, 27, 31, 28],
+  "clock": [925, 75, 70, 29],
+  "blue_dragons": [800, 77, 113, 26],
+  "red_dragons": [1007, 77, 113, 26],
+  "blue_portraits": [713, 825, 43, 43],
+  "red_portraits": [1163, 825, 43, 43],
+  "portrait_spacing": 52,
+  "minimap": [1640, 801, 277, 276]
+}
