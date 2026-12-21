@@ -15,6 +15,7 @@ def write_replay(path: Path, *, old_format: bool = False, **changes: str) -> Pat
     rows = [
         {
             "NAME": f"Player {number}",
+            "PUUID": f"account-{number}",
             "SKIN": champion,
             "TEAM": "100" if number < 5 else "200",
             "TEAM_POSITION": POSITIONS[number % 5],

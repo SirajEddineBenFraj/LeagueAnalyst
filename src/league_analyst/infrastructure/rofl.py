@@ -39,6 +39,8 @@ class Replay:
     seconds: float
     players: tuple[PlayerResult, ...]
     """Champions are Riot's internal names, such as MonkeyKing."""
+    accounts: tuple[str, ...]
+    """Who each player is, in the same order: an account ID, or a name in files before 2024."""
 
 
 def read_replay(path: Path) -> Replay:
@@ -54,7 +56,12 @@ def read_replay(path: Path) -> Replay:
     if len({(player.side, player.role) for player in players}) != len(players):
         raise ReplayError(f"{path.name} doesn't say who played which role")
     found = MATCH_ID.search(path.name)
-    return Replay(f"{found[1]}_{found[2]}" if found else None, seconds, players)
+    return Replay(
+        match_id=f"{found[1]}_{found[2]}" if found else None,
+        seconds=seconds,
+        players=players,
+        accounts=tuple(row.get("PUUID") or row.get("NAME", "").casefold() for row in rows),
+    )
 
 
 def _metadata(path: Path) -> dict[str, Any]:
