@@ -39,7 +39,7 @@ export function tiersPage(page, state) {
       body.replaceChildren(
         ...["S", "A", "B", "C", "D"].flatMap((tier) => {
           const entries = shown.filter((entry) => entry.tier === tier);
-          return entries.length ? [h("section", { class: "tier", "aria-label": `Tier ${tier}` }, h("b", { class: "grain" }, tier), h("div", {}, entries.map((entry) => line(entry, numbers))))] : [];
+          return entries.length ? [h("section", { class: `tier${kind === "duos" || kind === "items" ? " long" : ""}`, "aria-label": `Tier ${tier}` }, h("b", { class: "grain" }, tier), h("div", {}, entries.map((entry) => line(entry, numbers))))] : [];
         }),
       );
       if (!shown.length) body.replaceChildren(h("p", { class: "soft" }, "Nothing with enough games in this role."));

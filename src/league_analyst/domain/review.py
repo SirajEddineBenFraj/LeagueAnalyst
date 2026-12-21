@@ -100,13 +100,13 @@ class NumbersRule:
                 span = (fight.before, fight.after)
                 ending = "It worked out" if fight.winner is side else "It cost them"
                 score = f"{fight.kills[side]}-{fight.kills[side.opponent]} in kills"
+                verb = "was" if ours == 1 else "were"
                 yield game.finding(
                     side,
                     Verdict.QUESTIONABLE,
                     span,
                     f"Fought outnumbered near {presence.place}",
-                    f"The minimap showed {ours} of them against at least {theirs}. "
-                    f"{ending}: {score}.",
+                    f"{ours} of them {verb} there, against at least {theirs}. {ending}: {score}.",
                     "Back off or stall until teammates arrive, or take something on the other "
                     "side of the map while the enemy is grouped.",
                 )
@@ -115,8 +115,7 @@ class NumbersRule:
                     Verdict.GOOD,
                     span,
                     f"Fought with more people near {presence.place}",
-                    f"The minimap showed at least {theirs} of them against {ours} "
-                    "before it started.",
+                    f"At least {theirs} of them were there, against {ours}, before it started.",
                     "Keep looking for these fights: the numbers were on their side.",
                 )
 

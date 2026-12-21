@@ -50,6 +50,10 @@ class LogEntry:
     y: float | None
 
 
+REPORT_FORMAT = 2
+"""Goes up when reviews learn something new, so that older ones are made again."""
+
+
 @dataclass(frozen=True)
 class GameReport:
     video: str | None
@@ -68,6 +72,7 @@ class GameReport:
     findings: tuple[Finding, ...]
     fights: tuple[FightCheck, ...] = ()
     """Empty until the app has learned about fights."""
+    format: int = 1
 
 
 def build_report(
@@ -95,6 +100,7 @@ def build_report(
         breakdown=break_down(timeline, moments, win) if timeline else None,
         findings=review_game(game),
         fights=check_fights(timeline, game.events, fights) if fights else (),
+        format=REPORT_FORMAT,
     )
 
 

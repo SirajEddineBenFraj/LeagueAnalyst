@@ -86,7 +86,7 @@ def test_walking_into_more_enemies_is_questionable_even_if_it_works() -> None:
     found = review(NumbersRule(), play({100: ({"kills": 2}, {})}, positions=crowded))
     assert found[BLUE].verdict is Verdict.QUESTIONABLE
     assert found[BLUE].title == "Fought outnumbered near Baron pit"
-    assert "2 of them against at least 4. It worked out" in found[BLUE].reason
+    assert "2 of them were there, against at least 4. It worked out" in found[BLUE].reason
     assert found[RED].verdict is Verdict.GOOD
 
 

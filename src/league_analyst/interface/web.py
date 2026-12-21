@@ -16,6 +16,7 @@ from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
+from league_analyst.application.report import REPORT_FORMAT
 from league_analyst.application.review_vod import ReviewRequest
 from league_analyst.application.train import Knowledge
 from league_analyst.domain.draft import Role, Side
@@ -155,7 +156,9 @@ class App:
         if not file.is_file():
             return JSONResponse({"error": "This game has not been reviewed yet"}, 404)
         try:
-            await run_in_threadpool(self._workspace.report(name).load)
+            report = await run_in_threadpool(self._workspace.report(name).load)
+            if report.format < REPORT_FORMAT:
+                raise ValueError("made by an older version")
         except ValueError:
             problem = (
                 "This game was reviewed with another version of LeagueAnalyst. Review it again"

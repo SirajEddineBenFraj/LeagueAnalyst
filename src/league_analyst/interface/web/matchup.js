@@ -8,12 +8,15 @@ import { createPlayer } from "./video.js";
 const CHECK_EVERY = 1000;
 const LANE_SECONDS = 15 * 60;
 const LEAD_IN = 8;
+const FEWEST_FOR_A_SHARE = 10;
 
 export function matchupPage(page, state, [role, me, them]) {
   const last = store.get("matchup", ["top", "K'Sante", "Rumble"]);
-  [role, me, them] = [ROLES.includes(role) ? role : last[0], me ?? last[1], them ?? last[2]];
+  const known = (name) => state.champions.some((c) => c.name === name);
+  if ((me && !known(me)) || (them && !known(them))) toast(`There is no champion called ${[me, them].find((name) => !known(name)).slice(0, 40)}`);
+  [role, me, them] = [ROLES.includes(role) ? role : last[0], known(me) ? me : last[1], known(them) ? them : last[2]];
   store.set("matchup", [role, me, them]);
-  let gone = false, player = null, playing = null, wanted = null, side = true;
+  let gone = false, player = null, playing = null, wanted, side = true;
 
   const go = (nextRole, nextMe, nextThem) => (location.hash = `#/matchup/${[nextRole, nextMe, nextThem].map(encodeURIComponent).join("/")}`);
   const inRole = state.champions.filter((c) => c.roles.includes(role));
@@ -77,9 +80,13 @@ export function matchupPage(page, state, [role, me, them]) {
 
   function draw({ done }) {
     const { numbers, study, clears } = found;
-    if (numbers.games) {
+    const games = `${numbers.games.toLocaleString("en")} pro game${numbers.games === 1 ? "" : "s"}`;
+    if (numbers.games >= FEWEST_FOR_A_SHARE) {
       count(share, (numbers.won / numbers.games) * 100, (value) => `${Math.round(value)}%`);
-      record.textContent = `won by ${me}, in ${numbers.games.toLocaleString("en")} pro games`;
+      record.textContent = `won by ${me}, in ${games}`;
+    } else if (numbers.games) {
+      share.textContent = `${numbers.won}–${numbers.games - numbers.won}`;
+      record.textContent = `for ${me} in ${games}. Too few to say more`;
     } else {
       share.textContent = "–";
       record.textContent = "Never met in pro play since 2025";
@@ -96,7 +103,7 @@ export function matchupPage(page, state, [role, me, them]) {
   }
 
   function drawBands({ bands: list, timed }) {
-    bands.hidden = !list.length;
+    bands.hidden = !list.length || timed < FEWEST_FOR_A_SHARE * 2;
     if (!list.length) return;
     const name = ({ low, high }) => (low === null ? `Behind ${-high}+` : high === null ? `Ahead ${low}+` : low < 0 && high > 0 ? "Even" : low < 0 ? `Behind ${-high}–${-low}` : `Ahead ${low}–${high}`);
     bands.replaceChildren(

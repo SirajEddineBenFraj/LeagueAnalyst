@@ -9,7 +9,12 @@ from unittest.mock import Mock
 import pytest
 from starlette.testclient import TestClient
 
-from league_analyst.application.report import GameReport, Recording, build_report
+from league_analyst.application.report import (
+    REPORT_FORMAT,
+    GameReport,
+    Recording,
+    build_report,
+)
 from league_analyst.domain.draft import Draft, Role, Side, TeamDraft
 from league_analyst.infrastructure.champions import ChampionCatalog
 from league_analyst.interface.answers import OWN_REQUEST
@@ -93,6 +98,13 @@ def test_professional_games_can_be_searched_opened_and_compared(
     assert finish(client, "/api/pro/G1", {}) == {"game": "G1", "done": True}
     assert "no timeline" in client.get("/api/games/G1").json()["note"]
     assert "not in the library" in finish(client, "/api/pro/unknown", {})["error"]
+
+    # A review from before fights knew items is made again when the game is opened.
+    old = replace(workspace.report("G1").load(), format=1)
+    workspace.report("G1").save(old)
+    assert "another version" in client.get("/api/games/G1").json()["error"]
+    assert finish(client, "/api/pro/G1", {}) == {"game": "G1", "done": True}
+    assert workspace.report("G1").load().format == REPORT_FORMAT
 
     fighters = [
         {"champion": side, "side": side, "level": 9, "health": 1, "x": 0.5, "y": 0.5}
