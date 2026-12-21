@@ -5,7 +5,7 @@ from pathlib import Path
 
 import streamlit as st
 
-from league_analyst.application.review_vod import GameReport
+from league_analyst.application.report import GameReport
 from league_analyst.application.train import Knowledge
 from league_analyst.domain.draft import Draft, Role, Side, TeamDraft
 from league_analyst.domain.draft_report import DraftReport, evaluate_draft
@@ -43,7 +43,7 @@ def review_page() -> None:
         st.error(f"{name} was reviewed with another version of LeagueAnalyst. Review it again.")
         return
     st.title(f"{report.draft.blue.team} vs {report.draft.red.team}")
-    video = Path(report.video)
+    video = Path(report.video or "")
     if not video.is_file():
         st.warning(f"The video is no longer at {video}, so only the analysis is shown.")
     link = media_server().link(video) if video.is_file() else None

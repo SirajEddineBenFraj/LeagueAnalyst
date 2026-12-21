@@ -5,7 +5,9 @@ from dataclasses import dataclass
 from importlib.util import find_spec
 from pathlib import Path
 
-from league_analyst.application.review_vod import GameReport, ReviewVod
+from league_analyst.application.report import GameReport
+from league_analyst.application.review_replay import ReviewReplay
+from league_analyst.application.review_vod import ReviewVod
 from league_analyst.application.train import Knowledge, TrainModels
 from league_analyst.infrastructure.broadcast_reader import BroadcastReader
 from league_analyst.infrastructure.champions import ChampionCatalog
@@ -13,6 +15,8 @@ from league_analyst.infrastructure.json_store import JsonStore
 from league_analyst.infrastructure.layout import BroadcastLayout
 from league_analyst.infrastructure.minimap_detector import ChampionLocator, NoLocator, YoloLocator
 from league_analyst.infrastructure.oracles_elixir import OraclesElixirHistory
+from league_analyst.infrastructure.replay_reader import RoflReader
+from league_analyst.infrastructure.riot_api import RiotMatches, load_key
 from league_analyst.infrastructure.sklearn_fitter import SklearnFitter
 
 logger = logging.getLogger(__name__)
@@ -43,9 +47,8 @@ class Workspace:
         return JsonStore(Knowledge, self.knowledge_file)
 
     def train_models(self) -> TrainModels:
-        return TrainModels(
-            OraclesElixirHistory(sorted(self.match_data.glob("*.csv"))), SklearnFitter()
-        )
+        history = OraclesElixirHistory(sorted(self.match_data.glob("*.csv")))
+        return TrainModels(history, history, SklearnFitter())
 
     def report(self, name: str) -> JsonStore[GameReport]:
         return JsonStore(GameReport, self.root / "reports" / f"{name}.json")
@@ -56,12 +59,23 @@ class Workspace:
         return [file.stem for file in sorted(files, key=lambda f: f.stat().st_mtime, reverse=True)]
 
     def review_vod(self, layout: str) -> ReviewVod:
-        if not (self.champions / "champion.json").is_file():
-            raise FileNotFoundError("Run `league-analyst fetch-vision` first")
         screen = JsonStore(BroadcastLayout, self.root / "layouts" / f"{layout}.json").load()
-        catalog = ChampionCatalog.load(self.champions)
+        catalog = self.catalog()
         reader = BroadcastReader(screen, catalog, self._locator(catalog))
         return ReviewVod(reader, self.load_knowledge())
+
+    def review_replay(self) -> ReviewReplay:
+        matches = RiotMatches(load_key(self.riot_key), self.root / "data" / "matches")
+        return ReviewReplay(RoflReader(matches, self.catalog()), self.load_knowledge())
+
+    @property
+    def riot_key(self) -> Path:
+        return self.root / "data" / "riot-key.txt"
+
+    def catalog(self) -> ChampionCatalog:
+        if not (self.champions / "champion.json").is_file():
+            raise FileNotFoundError("Run `league-analyst fetch-vision` first")
+        return ChampionCatalog.load(self.champions)
 
     def load_knowledge(self) -> Knowledge:
         try:
