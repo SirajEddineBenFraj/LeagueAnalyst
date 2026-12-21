@@ -124,7 +124,7 @@ export function fightsView(game, teams, mine, jump) {
     const engagement = chosen.engagements[side];
     const map = chosen.fighters.length ? fightMap(chosen.fighters) : null;
     map?.show(engagement);
-    const number = h("output", { class: `grain melt ${side}` }, percent(chosen.chances[side]));
+    const number = h("output", { class: `grain ${side}` }, percent(chosen.chances[side]));
     detail.replaceChildren(
       h(
         "div",
@@ -165,7 +165,7 @@ export function labPage(page, state) {
   let setup = store.get("lab", null) ?? fresh();
   let chosen = null, request = 0, waiting, map;
   const stage = h("div");
-  const chance = h("output", { class: "grain melt" }, "…");
+  const chance = h("output", { class: "grain" }, "…");
   const verdict = h("p", { class: "verdict" });
   const options = h("div");
   const selected = h("div");
@@ -195,7 +195,7 @@ export function labPage(page, state) {
         verdict.textContent = answer.error?.message ?? "The teams are too far apart to fight.";
         return options.replaceChildren();
       }
-      chance.className = `grain melt ${setup.side}`;
+      chance.className = `grain ${setup.side}`;
       count(chance, engagement.chance * 100, (value) => `${Math.round(value)}%`);
       verdict.textContent = `${engagement.verdict}. At best this is a ${percent(engagement.ceiling)} fight.`;
       options.replaceChildren(optionList(engagement, (option) => tryOption(option, engagement)));
@@ -244,7 +244,7 @@ export function labPage(page, state) {
     h(
       "div",
       { class: "page" },
-      h("header", {}, h("h1", { class: "big melt" }, "Can we fight?"), h("p", {}, "Set up a moment from your game. The odds come from fights in 900 professional games.")),
+      h("header", {}, h("h1", { class: "big" }, "Can we fight?"), h("p", {}, "Set up a moment from your game. The odds come from fights in 900 professional games.")),
       h(
         "div",
         { class: "lab" },

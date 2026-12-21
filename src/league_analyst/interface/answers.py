@@ -7,9 +7,20 @@ from typing import Any
 
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
+from starlette.staticfiles import StaticFiles
 
 OWN_REQUEST = "x-league-analyst"
 PAGES = Path(__file__).with_name("web")
+
+
+class Pages(StaticFiles):
+    """The app's own files. Browsers must ask whether they changed, or an update would leave old
+    styles next to new code."""
+
+    def file_response(self, *args: Any, **options: Any) -> Response:
+        response = super().file_response(*args, **options)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
 
 
 def answer(

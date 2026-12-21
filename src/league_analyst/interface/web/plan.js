@@ -2,6 +2,7 @@
 
 import { art, h, itemIcon, loading, runeList, send, title } from "./core.js";
 
+const STYLES = { aggressive: "Play it aggressively", defensive: "Play it safe" };
 const SPELLS = { 1: "Cleanse", 3: "Exhaust", 4: "Flash", 6: "Ghost", 7: "Heal", 11: "Smite", 12: "Teleport", 14: "Ignite", 21: "Barrier" };
 const LEVELS_SHOWN = 9;
 let catalog = {};
@@ -37,6 +38,9 @@ export function runes(page) {
   return node;
 }
 
+/** What OP.GG recommends for a lane. It says nothing for even ones. */
+export const styleOf = ({ style }) => (STYLES[style] ? ` ${STYLES[style]}.` : "");
+
 export const winRate = (choice) => (choice.games ? `${Math.round((choice.won / choice.games) * 100)}% won, ${choice.games.toLocaleString("en")} games` : "");
 
 /** The matchup's own choices, or the usual ones where the matchup has too few games. */
@@ -58,7 +62,7 @@ export function planRow({ side, champion, role, against, enemies, onClose }) {
   const node = h(
     "section",
     { class: `plan ${side}`, "aria-label": `Plan for ${champion}` },
-    art(champion, side),
+    art(champion, side, { class: "art lit" }),
     lead,
     body,
     h(
@@ -75,7 +79,7 @@ export function planRow({ side, champion, role, against, enemies, onClose }) {
   async function fill() {
     const [build] = await Promise.all([send("builds", { champion, role, against, enemies }), loadItems()]);
     const { matchup, usual, changes } = build;
-    if (matchup?.lane_winner) lead.append(h("p", {}, `${matchup.lane_winner} usually wins this lane${matchup.style ? `. Play ${matchup.style}` : ""}.`));
+    if (matchup?.lane_winner) lead.append(h("p", {}, `${matchup.lane_winner} usually wins this lane.${styleOf(matchup)}`));
     if (matchup?.tip) lead.append(h("p", {}, matchup.tip));
     const step = (label, content) => content && h("div", {}, h("small", {}, label), content);
     const order = (matchup?.skills.length ? matchup : usual).skills;

@@ -21,7 +21,7 @@ from starlette.staticfiles import StaticFiles
 from league_analyst.domain.room import Room
 from league_analyst.domain.series import Series
 from league_analyst.infrastructure.plan_store import PlanStore
-from league_analyst.interface.answers import PAGES, answer
+from league_analyst.interface.answers import PAGES, Pages, answer
 from league_analyst.interface.workspace import Workspace
 
 WAIT_SECONDS = 20
@@ -203,7 +203,7 @@ class InvitesApi:
                 Route("/", page),
                 *self._rooms.routes,
                 Mount("/icons", icons),
-                Mount("/", StaticFiles(directory=PAGES)),
+                Mount("/", Pages(directory=PAGES)),
             ]
         )
 

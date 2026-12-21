@@ -1,7 +1,7 @@
 // One lane matchup at the highest level: the numbers, the timings, and games to watch from both sides.
 
 import { art, championField, choices, h, loading, mmss, percent, ROLES, roleIcon, s, send, store, title, toast } from "./core.js";
-import { count, reveal, revealAll } from "./fx.js";
+import { count, reveal, settle } from "./fx.js";
 import { createMap } from "./map.js";
 import { createPlayer } from "./video.js";
 
@@ -17,7 +17,7 @@ export function matchupPage(page, state, [role, me, them]) {
 
   const go = (nextRole, nextMe, nextThem) => (location.hash = `#/matchup/${[nextRole, nextMe, nextThem].map(encodeURIComponent).join("/")}`);
   const inRole = state.champions.filter((c) => c.roles.includes(role));
-  const share = h("output", { class: "grain melt" }, "…");
+  const share = h("output", { class: "grain" }, "…");
   const record = h("p", {}, "Looking through every pro game");
   const lessons = h("ol", { class: "lessons" });
   const bands = h("section", { class: "tile" });
@@ -87,7 +87,7 @@ export function matchupPage(page, state, [role, me, them]) {
     if (lessons.shown !== found.lessons.join()) {
       lessons.shown = found.lessons.join();
       lessons.replaceChildren(...(found.lessons.length ? found.lessons.map((lesson) => h("li", {}, lesson)) : [h("li", { class: "soft" }, done ? "Too few games to be sure of a pattern." : "Waiting for the first games.")]));
-      revealAll(lessons.children);
+      settle(lessons.children);
     }
     drawBands(numbers);
     drawTimings(study);
@@ -222,7 +222,7 @@ export function matchupPage(page, state, [role, me, them]) {
         ),
       ),
     );
-    revealAll(pointers.children, 20);
+    settle(pointers.children);
   }
 
   async function drawVideos() {

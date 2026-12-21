@@ -1,7 +1,7 @@
 // Every professional game: search it, open it, and watch it with its analysis.
 
 import { api, championIcon, h, loading, send, SIDES, toast } from "./core.js";
-import { revealAll } from "./fx.js";
+import { settle } from "./fx.js";
 
 const CHECK_EVERY = 900;
 
@@ -63,14 +63,14 @@ export function proPage(page, state, [words = ""]) {
     if (mine !== request) return;
     about.textContent = `${total.toLocaleString("en")} games. Open one to watch its broadcast with every turning point marked. LPL games have a draft but no map, because Riot doesn't share their data.`;
     list.replaceChildren(...(games.length ? games.map((game) => proGame(game)) : [h("p", {}, "No game has all of these words.")]));
-    revealAll([...list.children].slice(0, 12));
+    settle([...list.children].slice(0, 12));
   }
 
   page.replaceChildren(
     h(
       "div",
       { class: "page" },
-      h("header", {}, h("h1", { class: "big melt" }, "Pro games"), about),
+      h("header", {}, h("h1", { class: "big" }, "Pro games"), about),
       field,
       list,
       h("p", { class: "small" }, "Game data and broadcast links come from Leaguepedia, under CC BY-SA 3.0. Results come from Oracle's Elixir."),

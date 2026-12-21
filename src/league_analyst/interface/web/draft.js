@@ -2,7 +2,7 @@
 
 import { banner, card, row, stepChart } from "./board.js";
 import { api, art, championIcon, choices, h, loading, percent, points, ROLES, roleIcon, send, SIDES, store, title, toast } from "./core.js";
-import { reveal, revealAll } from "./fx.js";
+import { reveal, settle } from "./fx.js";
 import { inviteBox } from "./invite.js";
 import { planRow } from "./plan.js";
 import { proGame } from "./pro.js";
@@ -301,7 +301,7 @@ export function draftPage(page, state) {
       waiting ? loading("Comparing with every pro game") : similar.length ? list : h("p", {}, "No pro game shares two champions with this draft."),
       h("button", { onclick: () => { similar = null; drawPanel(); } }, "Back to the draft"),
     );
-    revealAll(list.children);
+    settle(list.children);
   }
 
   function summary() {

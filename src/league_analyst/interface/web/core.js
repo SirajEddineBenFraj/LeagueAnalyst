@@ -4,6 +4,7 @@ import { dither } from "./fx.js";
 
 export const SIDES = ["blue", "red"];
 export const ROLES = ["top", "jungle", "mid", "bot", "support"];
+const TINT = { blue: "#2f6fc4", red: "#c4364f", plain: "#6f7685" };
 export const INK = { blue: [122, 180, 255], red: [255, 116, 138], plain: [214, 219, 229] };
 
 /** Builds an element: h("a", { class: "x", onclick }, "text", child). Text is never read as HTML. */
@@ -82,13 +83,15 @@ export const roleIcon = (role) =>
 const WIDE = { width: 300, height: 126 };
 export const TALL = { width: 88, height: 132, focus: 0.04, zoom: 1.2 };
 
-/** Champion art as one-colour pixels. Its full colours are under it, for when it is picked or pointed at. */
+/** Champion art in one colour, with pixels towards the bottom. Its full colours come out when it is picked or pointed at. */
 export function art(champion, tone = "plain", { shape = WIDE, ...props } = {}) {
   const pixels = h("canvas", { class: "pixels", "aria-hidden": "true" });
-  const colour = h("div", { class: "colour" });
   const source = splashOf(champion);
-  dither(pixels, source, INK[tone], shape).then(() => (colour.style.backgroundImage = `url("${source}")`));
-  return h("div", { class: "art", ...props }, pixels, colour);
+  const picture = `url("${source}")`;
+  const plain = h("div", { class: "tone", style: `background-image:linear-gradient(${TINT[tone]} 0 0),${picture}` });
+  const colour = h("div", { class: "colour", style: `background-image:${picture}` });
+  dither(pixels, source, INK[tone], shape);
+  return h("div", { class: "art", ...props }, plain, pixels, colour);
 }
 
 /** A row of choices where one is on. Calls back with the value of the one that was pressed. */
