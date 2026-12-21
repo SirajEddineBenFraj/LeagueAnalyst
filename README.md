@@ -90,7 +90,7 @@ Everything also works from the command line: `league-analyst draft`, `league-ana
 
 ### Watch your replays in League
 
-The **Watch in League** button needs one line in League's settings. Close League, open `Config\game.cfg` in your League of Legends folder, and add `EnableReplayApi=1` under `[General]`. League only plays replays of the current patch.
+The **Watch in League** button needs one line in League's settings. Close League, open `Config\game.cfg` in your League of Legends folder, and add `EnableReplayApi=1` under `[General]`. League only plays replays of the patch it is on. For older ones, the app says which patch they need instead of showing the button.
 
 ### Draft against someone online
 
