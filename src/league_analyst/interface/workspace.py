@@ -24,8 +24,10 @@ from league_analyst.infrastructure.leaguepedia import Leaguepedia
 from league_analyst.infrastructure.minimap_detector import ChampionLocator, NoLocator, YoloLocator
 from league_analyst.infrastructure.opgg import OpGg
 from league_analyst.infrastructure.oracles_elixir import OraclesElixirHistory
+from league_analyst.infrastructure.pro_builds import ProBuilds
 from league_analyst.infrastructure.pro_library import ProLibrary
 from league_analyst.infrastructure.pro_reader import LeaguepediaReader
+from league_analyst.infrastructure.ranked_builds import RankedBuilds
 from league_analyst.infrastructure.ranked_games import ChallengerGames
 from league_analyst.infrastructure.replay_reader import RoflReader
 from league_analyst.infrastructure.riot_api import RiotMatches, load_key
@@ -103,6 +105,12 @@ class Workspace:
 
     def opgg(self) -> OpGg:
         return OpGg(self.root / "data" / "opgg")
+
+    def ranked_builds(self) -> RankedBuilds:
+        return RankedBuilds(self.opgg())
+
+    def pro_builds(self) -> ProBuilds:
+        return ProBuilds(self.wiki(), self.root / "data" / "pro", self.items())
 
     def items(self) -> Mapping[int, Item]:
         return load_items(self.champions / "item.json")

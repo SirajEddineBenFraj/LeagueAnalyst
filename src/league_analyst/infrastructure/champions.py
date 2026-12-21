@@ -7,6 +7,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from league_analyst.domain.builds import Damage
 from league_analyst.infrastructure.layout import Frame
 
 
@@ -27,6 +28,16 @@ class ChampionCatalog:
             folder=folder,
             numbers={int(c["key"]): c["name"] for c in champions.values() if "key" in c},
         )
+
+    def damage(self) -> dict[str, Damage]:
+        """What each champion mostly deals, by Riot's own ratings. Leaves out even ones."""
+        listing = json.loads((self.folder / "champion.json").read_text(encoding="utf-8"))["data"]
+        ratings = {entry["name"]: entry.get("info", {}) for entry in listing.values()}
+        return {
+            name: Damage.MAGIC if info["magic"] > info["attack"] else Damage.PHYSICAL
+            for name, info in ratings.items()
+            if info.get("magic", 0) != info.get("attack", 0)
+        }
 
     def icon(self, key: str) -> Frame:
         # OpenCV cannot open paths with accents on Windows, so Python reads the file.
