@@ -5,7 +5,7 @@ import { api, art, championIcon, choices, h, loading, named, percent, points, RO
 import { reveal, settle } from "./fx.js";
 import { inviteBox } from "./invite.js";
 import { planRow } from "./plan.js";
-import { loadPreps, scoutPlayers } from "./preps.js";
+import { loadPreps, scoutOf } from "./preps.js";
 import { proGame } from "./pro.js";
 
 const TOTAL = 20;
@@ -47,10 +47,9 @@ export function draftPage(page, state) {
     if (name === squad?.name) return Object.fromEntries(ROLES.flatMap((place) => (squad.pools[place] ?? []).map((champion) => [champion, squad.players[place] || place])));
     if (!pools[name]) {
       pools[name] = {};
-      const prep = Object.values(preps).find((each) => each.opponent === name && Object.values(each.players ?? {}).some(Boolean));
-      const asked = rosters[name] ? api(`scout/${encodeURIComponent(name)}`).then(({ scout }) => scout) : prep && scoutPlayers(prep);
-      if (asked)
-        asked
+      const prep = Object.values(preps).find((each) => each.opponent === name) ?? { opponent: name };
+      if (rosters[name] || prep.players)
+        scoutOf(prep)
           .then(({ players }) => {
             for (const player of players) for (const pick of player.pool) if (pick.games >= FEWEST_PLAYED) pools[name][pick.champion] ??= `${player.name}, ${pick.games} games`;
             if (view && !similar) drawPanel();

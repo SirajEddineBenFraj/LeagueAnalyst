@@ -138,7 +138,8 @@ a.tile:hover, button.tile:hover:not(:disabled) { background: linear-gradient(#1b
 .opponent-now { display: grid; margin-bottom: 8px; padding: 10px 14px; background: var(--tile); box-shadow: inset 4px 0 0 var(--warn); text-decoration: none; transition: background var(--fast); }
 .opponent-now:hover { background: var(--lift); }
 .opponent-now strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.side { display: flex; flex-direction: column; gap: 3px; padding: 22px 12px; border-right: 1px solid var(--line); }
+.side { display: flex; flex-direction: column; gap: 3px; height: 100vh; padding: 22px 12px; overflow-y: auto; scrollbar-width: none; border-right: 1px solid var(--line); }
+.side > * { flex: none; }
 .brand { display: flex; align-items: center; gap: 10px; padding: 0 10px 22px; font-size: 17px; font-weight: 800; text-decoration: none; }
 .brand img { width: 24px; }
 .link { display: flex; align-items: center; min-height: 38px; padding: 0 14px; color: var(--soft); text-decoration: none; clip-path: var(--step-small); transition: background var(--fast), color var(--fast), padding var(--base) var(--out); }
@@ -846,6 +847,12 @@ body.room { display: block; }
 .room-top .time { margin-left: auto; font-size: 60px; line-height: 0.9; }
 .room-top .late { color: var(--bad); }
 
+@media (max-height: 880px) {
+  .side { padding-top: 14px; }
+  .link { min-height: 33px; }
+  .side > p:not(.status) { margin-top: 8px; }
+  .status { display: none; }
+}
 @media (max-width: 1180px) {
   .replay { grid-template-columns: 52px minmax(90px, 1fr) 124px 276px 84px; }
   .replay > :nth-child(5) { display: none; }
@@ -888,7 +895,7 @@ body.room { display: block; }
 }
 @media (max-width: 760px) {
   body { display: block; }
-  .side { position: sticky; z-index: 9; top: 0; flex-direction: row; gap: 2px; padding: 6px; border: 0; background: var(--ground); overflow-x: auto; scrollbar-width: none; }
+  .side { position: sticky; z-index: 9; top: 0; height: auto; flex-direction: row; gap: 2px; padding: 6px; border: 0; background: var(--ground); overflow-x: auto; scrollbar-width: none; }
   .brand { display: none; }
   .link { flex: none; min-width: 58px; }
   .side .find-all { margin: 0; }

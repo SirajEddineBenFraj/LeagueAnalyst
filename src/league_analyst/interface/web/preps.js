@@ -27,6 +27,10 @@ export const REGIONS = ["EUW", "EUNE", "NA", "KR", "BR", "LAN", "LAS", "TR", "OC
 /** What five Riot IDs play in ranked, and which of your champions that beats. */
 export const scoutPlayers = ({ players, region }, pools = {}) => send("scout/players", { players, region, pools });
 
+/** Their players and the champions worth banning, from professional games or from ranked. */
+export const scoutOf = (prep) =>
+  Object.values(prep.players ?? {}).some(Boolean) ? scoutPlayers(prep) : api(`scout/${encodeURIComponent(prep.opponent)}`).then(({ scout }) => scout);
+
 export const activeId = () => store.get("prep", null);
 export function setActive(id) {
   store.set("prep", id);

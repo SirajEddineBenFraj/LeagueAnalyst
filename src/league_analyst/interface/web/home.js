@@ -2,7 +2,7 @@
 
 import { api, art, championIcon, h, percent, ROLES, roleIcon } from "./core.js";
 import { reveal, settle } from "./fx.js";
-import { activeId, daysUntil, inOrder, loadPreps, newPrepForm, openPlan, setActive, STEPS, whenText } from "./preps.js";
+import { activeId, daysUntil, inOrder, loadPreps, newPrepForm, openPlan, scoutOf, setActive, STEPS, whenText } from "./preps.js";
 
 const TOOLS = [
   ["draft", "Draft room", "Plan a whole series, or draft against someone online"],
@@ -55,11 +55,10 @@ export function homePage(page, state) {
       ),
     );
     // Their most dangerous champion is the face of the match.
-    api(`scout/${encodeURIComponent(prep.opponent)}`)
-      .then(({ scout }) => {
-        const [target] = scout.targets;
+    scoutOf(prep)
+      .then(({ targets: [target], record }) => {
         if (target) card.prepend(art(target.champion, "red", { class: "art lit" }));
-        card.querySelector(".when").after(h("p", { class: "soft" }, `${percent(scout.record.won / scout.record.games)} won of their last ${scout.record.games} games${target ? `. ${target.player} on ${target.champion}: ${target.won} of ${target.games} won` : ""}`));
+        card.querySelector(".when").after(h("p", { class: "soft" }, [record && `${percent(record.won / record.games)} won of their last ${record.games} games.`, target && `${target.player} on ${target.champion}: ${target.won} of ${target.games} won.`].filter(Boolean).join(" ")));
       })
       .catch(() => {});
     return card;
