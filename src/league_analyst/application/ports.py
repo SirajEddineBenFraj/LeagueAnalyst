@@ -1,10 +1,17 @@
 """What the use cases need from the outside world."""
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
 from typing import Protocol
 
+from league_analyst.domain.draft import Role, Side
+from league_analyst.domain.hud import HudReading
 from league_analyst.domain.logistic import LogisticModel
 from league_analyst.domain.match import Match
+from league_analyst.domain.minimap import Sighting
+
+type Picks = Mapping[Side, Mapping[Role, str]]
 
 
 class MatchHistory(Protocol):
@@ -13,3 +20,16 @@ class MatchHistory(Protocol):
 
 class ModelFitter(Protocol):
     def fit(self, rows: Sequence[Sequence[float]], outcomes: Sequence[bool]) -> LogisticModel: ...
+
+
+@dataclass(frozen=True)
+class VodScan:
+    readings: tuple[HudReading, ...]
+    sightings: tuple[Sighting, ...]
+    picks: Picks
+
+
+class VodReader(Protocol):
+    def read(self, video: Path, start: float, end: float | None, picks: Picks | None) -> VodScan:
+        """Without `picks`, the champions are recognised from the video."""
+        ...
