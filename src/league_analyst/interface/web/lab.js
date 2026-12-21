@@ -1,6 +1,6 @@
 // The fight lab: two full comps with exact items, levels, health and teleports, on a map you can rearrange.
 
-import { championIcon, choices, h, ROLES, roleIcon, send, SIDES, store, title, toast } from "./core.js";
+import { championIcon, choices, h, ROLES, roleIcon, send, SIDES, store, title, toast, thousands } from "./core.js";
 import { fightMap, optionList } from "./fightmap.js";
 import { count } from "./fx.js";
 import { championEntry, itemEntry, pickBox } from "./pick.js";
@@ -65,7 +65,7 @@ export function labPage(page, state) {
       node.classList.toggle("dead", dead);
       node.replaceChildren(
         h("button", { class: "face", title: "Change champion", "aria-label": `Change ${f.champion}`, onclick: () => pickChampion(f) }, championIcon(f.champion, { loading: "eager" })),
-        h("div", { class: "who" }, h("strong", {}, roleIcon(f.role), f.champion), h("small", {}, `${worth.toLocaleString("en")} gold in items`)),
+        h("div", { class: "who" }, h("strong", {}, roleIcon(f.role), f.champion), h("small", {}, `${worth < 1000 ? worth : thousands(worth)} gold in items`)),
         h("select", { "aria-label": `${f.champion}'s level`, onchange: (event) => { f.level = Number(event.target.value); ask(); } }, Array.from({ length: 18 }, (_, i) => h("option", { value: i + 1, selected: i + 1 === f.level }, `Level ${i + 1}`))),
         h(
           "div",
@@ -142,10 +142,11 @@ export function labPage(page, state) {
   async function loadDraft() {
     const { series, number = 0 } = store.get("series", {});
     const game = series?.games[number];
-    if (!game || game.champions.length < 20) return toast("Finish a draft in the draft room first");
+    if (!game || game.champions.length < 7) return toast("Pick some champions in the draft room first");
     const [blue, red] = game.first_team_side === "blue" ? series.teams : [...series.teams].reverse();
     const view = await send("draft", { champions: game.champions, unavailable: [], teams: { blue: { name: blue.name, players: {} }, red: { name: red.name, players: {} } }, firstPick: game.first_pick ?? "blue" });
     for (const f of setup.fighters) f.champion = view.draft[f.side].picks[f.role] ?? f.champion;
+    if (game.champions.length < 20) toast("The draft isn't finished, so only the champions picked so far changed");
     build();
     usual();
   }

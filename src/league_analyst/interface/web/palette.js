@@ -1,6 +1,13 @@
 // Search for everything, with Ctrl K: champions, teams and pages.
 
 import { championIcon, h, title } from "./core.js";
+
+/** "vi" finds Vi, then Viego, then Anivia. Spaces and marks don't count, so "ksante" finds K'Sante. */
+const ranked = (word, list) => {
+  const wanted = word.toLowerCase().replace(/[^a-z]/g, "");
+  const rank = ({ key }) => (key === wanted ? 0 : key.startsWith(wanted) ? 1 : 2);
+  return list.filter(({ key }) => key.includes(wanted)).sort((a, b) => rank(a) - rank(b));
+};
 import { reveal } from "./fx.js";
 
 const MOST = 11;
@@ -23,11 +30,12 @@ export function openPalette(state) {
     const words = field.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const all = words.join(" ");
     if (!all) return PAGES.map(([name, address]) => ({ name, address, note: "Page" }));
-    const named = (word) => state.champions.filter((c) => c.name.toLowerCase().replace(/[^a-z ]/g, "").includes(word.replace(/[^a-z]/g, "")) && c.roles.length);
+    const plain = (text) => text.toLowerCase().replace(/[^a-z]/g, "");
+    const named = (word) => ranked(word, state.champions.filter((c) => c.roles.length).map((c) => ({ ...c, name: c.name, key: plain(c.name) })));
     const found = [];
     if (words.length === 2)
-      for (const me of named(words[0]).slice(0, 2))
-        for (const them of named(words[1]).slice(0, 2)) {
+      for (const me of named(words[0]).slice(0, 3))
+        for (const them of named(words[1]).slice(0, 3)) {
           const role = me.roles.find((r) => them.roles.includes(r));
           if (role && me !== them)
             found.push({ champion: me.name, name: `${me.name} into ${them.name}`, note: `${title(role)} matchup`, address: `matchup/${role}/${enc(me.name)}/${enc(them.name)}` });
@@ -65,7 +73,12 @@ export function openPalette(state) {
     const last = list.children.length - 1;
     if (event.key === "ArrowDown") pick(chosen >= last ? 0 : chosen + 1);
     else if (event.key === "ArrowUp") pick(chosen <= 0 ? last : chosen - 1);
-    else if (event.key === "Enter") list.children[chosen]?.querySelector("a")?.click();
+    else if (event.key === "Enter") {
+      // Going there first: a link that is gone with its box can't be followed.
+      const link = list.children[chosen]?.querySelector("a");
+      if (link) location.hash = link.getAttribute("href");
+      box.close();
+    }
     else return;
     event.preventDefault();
     list.children[chosen]?.scrollIntoView({ block: "nearest" });

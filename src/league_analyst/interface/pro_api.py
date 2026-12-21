@@ -8,6 +8,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 from starlette.routing import Route
 
+from league_analyst.application.report import REPORT_FORMAT
 from league_analyst.application.study_matchup import Matchup
 from league_analyst.application.train import Knowledge
 from league_analyst.domain.draft import Role, Side, TeamDraft
@@ -98,10 +99,10 @@ class ProApi:
     async def _is_old(self, name: str) -> bool:
         """True for a report another version of the app wrote."""
         try:
-            await run_in_threadpool(self._workspace.report(name).load)
+            report = await run_in_threadpool(self._workspace.report(name).load)
         except ValueError:
             return True
-        return False
+        return report.format < REPORT_FORMAT
 
     def _review(self, game: ProGame) -> None:
         report = self._workspace.review_pro(self._load_knowledge())(game)

@@ -1,7 +1,7 @@
 // Shows the page the address asks for.
 
 import { championPage } from "./champion.js";
-import { api, h, learnChampions, loading, percent, toast } from "./core.js";
+import { api, h, learnChampions, loading, percent, send, toast } from "./core.js";
 import { draftPage } from "./draft.js";
 import { gamePage } from "./game.js";
 import { homePage } from "./home.js";
@@ -11,7 +11,7 @@ import { openPalette } from "./palette.js";
 import { playbookPage } from "./playbook.js";
 import { prepPage } from "./prep.js";
 import { activeId, loadPreps, whenText } from "./preps.js";
-import { proPage } from "./pro.js";
+import { finished, proPage } from "./pro.js";
 import { replaysPage } from "./replays.js";
 import { teamPage } from "./team.js";
 import { tiersPage } from "./tiers.js";
@@ -64,7 +64,7 @@ async function show() {
       if (!state) page.replaceChildren(h("div", { class: "empty" }, loading("Opening LeagueAnalyst")));
       await refresh();
     }
-    const game = known === "game" && (await api(`games/${encodeURIComponent(rest[0])}`));
+    const game = known === "game" && (await openGame(rest[0], () => mine === visit));
     if (mine !== visit) return;
     leave = (game ? gamePage(page, game, rest[0], state) : PAGES[known](page, state, rest)) ?? leave;
   } catch (error) {
@@ -86,6 +86,23 @@ async function showOpponent() {
 }
 addEventListener("prepchange", showOpponent);
 showOpponent();
+
+/** Reviews a game first when it has no review, or one by an older version of the app. */
+async function openGame(name, wanted) {
+  const address = `games/${encodeURIComponent(name)}`;
+  try {
+    return await api(address);
+  } catch (error) {
+    if (!/not been reviewed|another version/.test(error.message)) throw error;
+  }
+  page.replaceChildren(h("div", { class: "empty" }, loading("Reviewing this game. A professional game takes up to a minute the first time")));
+  if (state.replays.some((replay) => replay.game === name)) await send(`games/${encodeURIComponent(`${name}.rofl`)}`, {});
+  else {
+    const { done } = await send(`pro/${encodeURIComponent(name)}`, {});
+    if (!done) await finished(name, wanted);
+  }
+  return api(address);
+}
 
 document.getElementById("find-all").onclick = () => state && openPalette(state);
 addEventListener("keydown", (event) => {
