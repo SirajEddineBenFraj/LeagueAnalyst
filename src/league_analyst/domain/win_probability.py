@@ -24,7 +24,11 @@ class WinProbability:
     model: LogisticModel
 
     def of(self, side: Side, snapshot: Snapshot) -> float:
-        blue = self.model.probability(gold_feature(snapshot.clock / 60, snapshot.gold_lead))
+        return self.with_lead(side, snapshot.clock, snapshot.gold_lead)
+
+    def with_lead(self, side: Side, clock: float, blue_lead: float) -> float:
+        """The chance if blue's gold lead were this, at this moment."""
+        blue = self.model.probability(gold_feature(clock / 60, blue_lead))
         return blue if side is Side.BLUE else 1 - blue
 
     def change(self, side: Side, before: Snapshot, after: Snapshot) -> float:

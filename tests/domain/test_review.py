@@ -9,11 +9,11 @@ from league_analyst.domain.logistic import LogisticModel
 from league_analyst.domain.minimap import Position
 from league_analyst.domain.review import (
     ConversionRule,
-    FightFromBehindRule,
     Finding,
     Game,
     LostLeadRule,
     NumbersRule,
+    RiskRule,
     Rule,
     TradeRule,
     Verdict,
@@ -109,10 +109,13 @@ def test_the_fight_that_ends_the_game_is_not_a_wasted_one() -> None:
     assert review(ConversionRule(), play({380: ({"kills": 4}, {})})) == {}
 
 
-@pytest.mark.parametrize(("deficit", "flagged"), [(4000, True), (1000, False)])
-def test_losing_a_fight_from_far_behind(deficit: int, flagged: bool) -> None:
-    game = play({100: ({}, {"kills": 3})}, gold=(30_000, 30_000 + deficit))
-    assert (BLUE in review(FightFromBehindRule(), game)) is flagged
+@pytest.mark.parametrize(("lead", "flagged"), [(5000, True), (0, False), (-5000, False)])
+def test_losing_a_fight_you_did_not_need(lead: int, flagged: bool) -> None:
+    game = play({100: ({}, {"kills": 3, "gold": 2500})}, gold=(30_000 + lead, 30_000))
+    found = review(RiskRule(), game)
+    assert (BLUE in found) is flagged
+    if flagged:
+        assert "of the time to be worth it" in found[BLUE].reason
 
 
 def test_a_lead_that_slips_away_is_found_once() -> None:
