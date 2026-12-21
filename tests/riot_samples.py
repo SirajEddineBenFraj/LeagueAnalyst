@@ -37,7 +37,9 @@ def write_replay(path: Path, *, old_format: bool = False, **changes: str) -> Pat
     if old_format:
         path.write_bytes(b"RIOT\x00\x00" + bytes(256) + text + b"\x91\x02encrypted")
     else:
-        path.write_bytes(b"RIOT\x02\x00encrypted\x91" + text + struct.pack("<I", len(text)))
+        path.write_bytes(
+            b"RIOT\x02\x0016.19.821.7343\x00encrypted\x91" + text + struct.pack("<I", len(text))
+        )
     return path
 
 

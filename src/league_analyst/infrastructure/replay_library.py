@@ -22,6 +22,7 @@ class SavedReplay:
     """How the owner of this computer did."""
     champions: tuple[str, ...]
     """Blue's five, then red's."""
+    patch: str | None = None
 
 
 def league_folders() -> tuple[Path, ...]:
@@ -49,6 +50,7 @@ class ReplayLibrary:
                 replay.seconds,
                 self._player(replay, mine),
                 tuple(self._name(player.champion) for player in replay.players),
+                replay.patch,
             )
             for path, replay in found
         ]

@@ -6,6 +6,7 @@ Only replays of the current patch can be played.
 
 import json
 import os
+import re
 import ssl
 import time
 import urllib.error
@@ -15,6 +16,11 @@ from pathlib import Path
 from typing import Any
 
 ADDRESS = "https://127.0.0.1:2999/replay"
+SETTINGS = Path(
+    os.environ.get("PROGRAMDATA", ""),
+    "Riot Games/Metadata/league_of_legends.live/league_of_legends.live.product_settings.yaml",
+)
+"""Where Riot's launcher writes down the League folder."""
 SECONDS_TO_OPEN = 90
 SECONDS_BETWEEN_TRIES = 1.5
 
@@ -26,7 +32,26 @@ class LeagueClientError(RuntimeError):
 def _open_file(path: Path) -> None:
     if not hasattr(os, "startfile"):
         raise LeagueClientError("Replays can only be opened in League on Windows")
-    os.startfile(path)
+    try:
+        os.startfile(path)
+    except OSError as error:
+        raise LeagueClientError(
+            "Windows didn't let League open the replay. Start League from the Riot Client first, "
+            "then press the button again"
+        ) from error
+
+
+def installed_patch(settings: Path = SETTINGS) -> str | None:
+    """Like "16.24". None when League is not on this computer."""
+    try:
+        folder = re.search(r'product_install_full_path: "(.+)"', settings.read_text("utf-8"))
+        if folder is None:
+            return None
+        metadata = Path(folder[1].replace("\\\\", "/"), "Game", "code-metadata.json")
+        version = str(json.loads(metadata.read_text("utf-8"))["version"])
+    except (OSError, ValueError, KeyError):
+        return None
+    return ".".join(version.split(".")[:2])
 
 
 class ReplayPlayer:
@@ -57,7 +82,7 @@ class ReplayPlayer:
             if state and state.get("length", 0) > 0:
                 return
         raise LeagueClientError(
-            "League didn't answer. It only plays replays of the current patch, and it needs "
+            "League didn't answer. To follow the replay it needs "
             "the line EnableReplayApi=1 under [General] in Config\\game.cfg in your League folder"
         )
 

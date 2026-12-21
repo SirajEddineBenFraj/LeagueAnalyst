@@ -16,6 +16,8 @@ from league_analyst.domain.players import PlayerResult, Stat
 
 MAGIC = b"RIOT"
 OLD_METADATA = b'{"gameLength"'
+PATCH = re.compile(rb"(\d+\.\d+)\.\d+\.\d+")
+HEADER_BYTES = 1000
 MATCH_ID = re.compile(r"([A-Z]{2,4}\d?)[-_](\d{6,})")
 SIDES = {"100": Side.BLUE, "200": Side.RED}
 ROLES = {
@@ -41,6 +43,8 @@ class Replay:
     """Champions are Riot's internal names, such as MonkeyKing."""
     accounts: tuple[str, ...]
     """Who each player is, in the same order: an account ID, or a name in files before 2024."""
+    patch: str | None = None
+    """Like "16.24". League only plays replays of the patch it is on."""
 
 
 def read_replay(path: Path) -> Replay:
@@ -61,7 +65,14 @@ def read_replay(path: Path) -> Replay:
         seconds=seconds,
         players=players,
         accounts=tuple(row.get("PUUID") or row.get("NAME", "").casefold() for row in rows),
+        patch=read_patch(path),
     )
+
+
+def read_patch(path: Path) -> str | None:
+    with path.open("rb") as file:
+        found = PATCH.search(file.read(HEADER_BYTES))
+    return found[1].decode() if found else None
 
 
 def _metadata(path: Path) -> dict[str, Any]:

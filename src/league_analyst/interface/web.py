@@ -23,8 +23,9 @@ from league_analyst.domain.draft_room import DraftRoom, DraftView, Teams
 from league_analyst.domain.prep import Play, Prep, Squad
 from league_analyst.domain.series import Series
 from league_analyst.domain.tier_list import TierList
-from league_analyst.infrastructure.league_client import ReplayPlayer
+from league_analyst.infrastructure.league_client import ReplayPlayer, installed_patch
 from league_analyst.infrastructure.replay_library import ReplayLibrary, SavedReplay
+from league_analyst.infrastructure.rofl import read_patch
 from league_analyst.interface.answers import PAGES, Pages, answer
 from league_analyst.interface.builds_api import BuildsApi
 from league_analyst.interface.fights_api import FightsApi
@@ -113,6 +114,7 @@ class App:
             "accuracy": knowledge.draft_quality.accuracy,
             "gamesLearned": history.games,
             "hasKey": self._workspace.has_riot_key(),
+            "leaguePatch": installed_patch(),
             "patch": catalog.patch,
             "knowsFights": self._workspace.fights_file.is_file(),
             "replays": [_summary(r, reviewed) for r in self._replays().replays()],
@@ -212,6 +214,9 @@ class App:
         path = await run_in_threadpool(self._find, f"{request.path_params['name']}.rofl")
         body = await request.json()
         name = path.stem
+        made, now = read_patch(path), installed_patch()
+        if made and now and made != now:
+            raise ValueError(f"This replay is from patch {made}, and League only plays {now} now")
         player = str(body["player"]) if body.get("player") else None
         second = float(body.get("second", 0))
         self._jobs.start(f"league {name}", lambda: ReplayPlayer().watch(path, second, player))
@@ -260,6 +265,7 @@ def _summary(replay: SavedReplay, reviewed: list[str]) -> Json:
         "minutes": round(replay.seconds / 60),
         "reviewed": replay.path.stem in reviewed,
         "champions": replay.champions,
+        "patch": replay.patch,
         "me": me
         and {
             "champion": me.champion,
