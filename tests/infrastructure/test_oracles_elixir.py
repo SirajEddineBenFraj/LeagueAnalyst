@@ -2,6 +2,8 @@ from pathlib import Path
 
 import pytest
 
+from league_analyst.domain.draft import Role
+from league_analyst.domain.players import Stat
 from league_analyst.infrastructure.oracles_elixir import OraclesElixirHistory
 from tests.builders import simulated_season, write_oracles_elixir
 
@@ -37,3 +39,10 @@ def test_rejects_a_page_saved_as_csv(tmp_path: Path) -> None:
     file.write_text("<html>Quota exceeded</html>", encoding="utf-8")
     with pytest.raises(ValueError, match="not an Oracle's Elixir file"):
         list(OraclesElixirHistory([file]).matches())
+
+
+def test_measures_what_professionals_reach(tmp_path: Path) -> None:
+    write_oracles_elixir(tmp_path / "2026.csv", simulated_season(5))
+    levels = OraclesElixirHistory([tmp_path / "2026.csv"]).benchmarks().quantiles
+    assert levels[Role.MID][Stat.CS][10] == 8
+    assert Stat.CS not in levels[Role.SUPPORT]

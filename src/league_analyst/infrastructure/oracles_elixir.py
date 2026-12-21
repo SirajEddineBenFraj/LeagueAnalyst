@@ -71,6 +71,8 @@ class OraclesElixirHistory:
                 role: {
                     stat: tuple(per_minute.loc[rows["position"] == name, stat].quantile(shares))
                     for stat in Stat
+                    # Supports leave the minions to others.
+                    if not (role is Role.SUPPORT and stat is Stat.CS)
                 }
                 for name, role in ROLES.items()
             }
