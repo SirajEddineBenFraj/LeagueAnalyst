@@ -121,6 +121,8 @@ def _train(workspace: Workspace, options: argparse.Namespace) -> None:
     workspace.knowledge.save(knowledge)
     print(f"Before the game: {_describe_quality(knowledge.draft_quality)}")
     print(f"During the game: {_describe_quality(knowledge.win_quality)}")
+    saved = workspace.pro_library().save(workspace.match_history().pro_games())
+    print(f"Pro library: {saved} games")
 
 
 def _draft(workspace: Workspace, options: argparse.Namespace) -> None:

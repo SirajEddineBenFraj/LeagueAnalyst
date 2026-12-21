@@ -10,9 +10,10 @@ from typing import Any
 
 import pandas as pd
 
-from league_analyst.domain.draft import Draft, Role, TeamDraft
+from league_analyst.domain.draft import Draft, Role, Side, TeamDraft
 from league_analyst.domain.match import Checkpoint, Match
 from league_analyst.domain.players import Benchmarks, Stat
+from league_analyst.domain.pro_games import ProGame
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +37,7 @@ COLUMNS = [
     "champion",
     "result",
 ]
+BANS = [f"ban{number}" for number in range(1, 6)]
 REQUIRED = ("champion", "teamname", "result")
 
 type Row = dict[str, Any]
@@ -50,6 +52,17 @@ class OraclesElixirHistory:
     def matches(self) -> Iterator[Match]:
         for file in self._files:
             yield from self._read(file)
+
+    def pro_games(self) -> Iterator[ProGame]:
+        """The same games as `matches`, with what a person looking for a game wants to see."""
+        details = ["league", "patch", "game", "gamelength", "teamkills", *BANS]
+        for file in self._files:
+            for game_id, rows in self._games(file, {*COLUMNS, *details}):
+                try:
+                    match = _match(game_id, rows)
+                    yield _pro_game(match, rows)
+                except (KeyError, ValueError):
+                    continue
 
     def benchmarks(self) -> Benchmarks:
         """What professionals reach in each role, from the worst games to the best."""
@@ -79,7 +92,17 @@ class OraclesElixirHistory:
         )
 
     def _read(self, file: Path) -> Iterator[Match]:
-        wanted = {*COLUMNS, *CHECKPOINT_COLUMNS}
+        skipped = 0
+        for game_id, game in self._games(file, {*COLUMNS, *CHECKPOINT_COLUMNS}):
+            try:
+                yield _match(game_id, game)
+            except (KeyError, ValueError):
+                skipped += 1
+        if skipped:
+            logger.warning("Skipped %d incomplete games in %s", skipped, file.name)
+
+    @staticmethod
+    def _games(file: Path, wanted: set[str]) -> Iterator[tuple[str, list[Row]]]:
         rows = pd.read_csv(file, usecols=lambda column: column in wanted, low_memory=False)
         missing = set(COLUMNS) - set(rows.columns)
         if missing:
@@ -87,14 +110,27 @@ class OraclesElixirHistory:
         games: dict[str, list[Row]] = defaultdict(list)
         for row in rows.to_dict("records"):
             games[str(row["gameid"])].append({str(name): value for name, value in row.items()})
-        skipped = 0
-        for game_id, game in games.items():
-            try:
-                yield _match(game_id, game)
-            except (KeyError, ValueError):
-                skipped += 1
-        if skipped:
-            logger.warning("Skipped %d incomplete games in %s", skipped, file.name)
+        yield from games.items()
+
+
+def _pro_game(match: Match, rows: Sequence[Row]) -> ProGame:
+    teams = {Side(row["side"].lower()): row for row in rows if row["position"] == "team"}
+    first = teams[Side.BLUE]
+    return ProGame(
+        game_id=match.game_id,
+        played_at=match.played_at,
+        league=str(first["league"]),
+        patch=str(first["patch"]),
+        number=int(first["game"]) if not pd.isna(first["game"]) else 1,
+        draft=match.draft,
+        bans={
+            side: tuple(str(row[ban]) for ban in BANS if not pd.isna(row[ban]))
+            for side, row in teams.items()
+        },
+        winner=Side.BLUE if match.blue_won else Side.RED,
+        seconds=int(first["gamelength"]),
+        kills={side: int(row["teamkills"]) for side, row in teams.items()},
+    )
 
 
 def _match(game_id: str, game: Sequence[Row]) -> Match:

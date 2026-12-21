@@ -8,12 +8,14 @@ straight line between known points, including every kill.
 from bisect import bisect_right
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
+from itertools import pairwise
 from typing import Any
 
 from league_analyst.domain.draft import Side
 from league_analyst.domain.events import Event, EventKind
 from league_analyst.domain.minimap import Position
 from league_analyst.domain.timeline import PlayerState, Snapshot, TeamState
+from league_analyst.domain.vod import Pause
 
 type Json = dict[str, Any]
 
@@ -104,8 +106,12 @@ class Track:
 
 
 def read_timeline(
-    match: Json, timeline: Json, display_name: Callable[[str], str | None]
+    match: Json,
+    timeline: Json,
+    display_name: Callable[[str], str | None],
+    video_second: Callable[[float], float] = float,
 ) -> tuple[tuple[Snapshot, ...], tuple[Event, ...]]:
+    """`video_second` says where in a broadcast each second of the game is."""
     tracks = {
         int(player["participantId"]): Track(
             display_name(player["championName"]) or player["championName"],
@@ -131,8 +137,25 @@ def read_timeline(
         _note(event, tracks)
     end = tracks[1].seconds[-1]
     seconds = sorted({*range(0, int(end) + 1, STEP_SECONDS), *(e.second for e in events), end})
-    snapshots = {second: _snapshot(second, tracks, events) for second in seconds}
+    snapshots = {s: _snapshot(s, tracks, events, video_second(s)) for s in seconds}
     return tuple(snapshots.values()), tuple(_finish(e, tracks, seconds, snapshots) for e in events)
+
+
+def read_pauses(timeline: Json) -> tuple[Pause, ...]:
+    """Compares real time with game time after each pause. The first entry is the game starting."""
+    ends = [
+        event
+        for frame in timeline["info"]["frames"]
+        for event in frame["events"]
+        if event["type"] == "PAUSE_END" and "realTimestamp" in event
+    ]
+    pauses = []
+    for before, after in pairwise(ends):
+        real = after["realTimestamp"] - before["realTimestamp"]
+        lost = (real - (after["timestamp"] - before["timestamp"])) / 1000
+        if lost >= 1:
+            pauses.append(Pause(after["timestamp"] / 1000, lost))
+    return tuple(pauses)
 
 
 def _event(raw: Json, tracks: dict[int, Track]) -> RawEvent | None:
@@ -179,7 +202,9 @@ def _note(event: RawEvent, tracks: dict[int, Track]) -> None:
                 tracks[number].places[event.second] = event.place
 
 
-def _snapshot(second: float, tracks: dict[int, Track], events: Iterable[RawEvent]) -> Snapshot:
+def _snapshot(
+    second: float, tracks: dict[int, Track], events: Iterable[RawEvent], video_second: float
+) -> Snapshot:
     players = tuple(track.state(second) for track in tracks.values())
     done = [event for event in events if event.second <= second]
 
@@ -197,7 +222,7 @@ def _snapshot(second: float, tracks: dict[int, Track], events: Iterable[RawEvent
 
     places = (track.position(second) for track in tracks.values())
     return Snapshot(
-        video_second=second,
+        video_second=video_second,
         clock=int(second),
         blue=team(Side.BLUE),
         red=team(Side.RED),
