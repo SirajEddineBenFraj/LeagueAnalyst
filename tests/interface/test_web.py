@@ -98,15 +98,14 @@ def test_professional_games_can_be_searched_opened_and_compared(
         {"champion": side, "side": side, "level": 9, "health": 1, "x": 0.5, "y": 0.5}
         for side in ("blue", "red")
     ]
-    drawn = {"clock": 1200, "blue_gold_lead": 0, "blue_level_lead": 0, "fighters": fighters}
-    question: dict[str, Any] = {"side": "blue", "standoff": drawn}
+    question: dict[str, Any] = {"side": "blue", "clock": 1200, "fighters": fighters}
+    (workspace.champions / "item.json").write_text('{"data": {}}', encoding="utf-8")
     sent = client.post("/api/fight", json=question, headers=OWN)
     assert "learn-fights" in sent.json()["error"]
     workspace.fights.save(FIGHTS)
     sent = client.post("/api/fight", json=question, headers=OWN)
     assert sent.json()["engagement"]["verdict"] == "Coin flip"
 
-    (workspace.champions / "item.json").write_text('{"data": {}}', encoding="utf-8")
     question = {"role": "top", "me": "top-1", "them": "top-2"}
     answer = finish(client, "/api/matchups", question)
     assert answer["error"] is None

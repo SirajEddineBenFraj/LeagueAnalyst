@@ -68,9 +68,9 @@ Development keys last 24 hours. Reviewed games are saved, so they keep working a
 | **Games like yours** | Finds professional games with the most champions in common with your draft, from either side. |
 | **Matchups** | How a lane or a jungle duel goes in every professional game, when each side gets stronger, and games to watch that both sides won. Junglers get their clear, and the reasons behind each move. |
 | **Builds** | What Master players and above build, what changes against an opponent, what professionals bought lately, and what to buy with the gold you have right now. |
-| **Tier lists** | Ranked and professional champions, duos, and items. |
+| **Tier lists** | Ranked and professional champions, duos and items, how much each item adds, and your own lists by drag and drop. |
 | **Pro games** | 21,000 professional games. Open one to watch its official broadcast with every turning point marked and explained. |
-| **Fights** | The odds of every fight before it started, and what would have helped. In the fight lab, drag champions on the map to test your own. |
+| **Fights** | The odds of every fight before it started, and what would have helped. In the fight lab, set up two full teams with exact items, levels, health and teleports, and drag them on the map. |
 | **My games** | Lists the replays on your computer, knows which player is you, compares everyone with professionals, and opens any `.rofl` file or tournament video. |
 
 Press Ctrl K to search for everything. A search like `vi xin` opens that matchup.
@@ -89,7 +89,7 @@ The app takes the win chance before a fight, after it, and what it would have be
 
 ### Could we have won that fight?
 
-A model learned from thousands of fights in professional games, using only what was known before the first death. Four facts predicted the winner: who could arrive in time, with how much health, gold and levels, and whose half of the map it was. The app shows the odds, and works out what would have changed them: "wait 26 seconds for Vayne", "let Cho'Gath heal first", "take it closer to your base".
+A model learned from thousands of fights in professional games, using only what was known before the first death. Five facts predicted the winner: who could arrive in time with how much health, the value of everyone's items, levels, how tough each team was against the other's kind of damage, and whose half of the map it was. The app shows the odds, and works out what would have changed them: "wait 26 seconds for Vayne", "let Cho'Gath heal first", "take it closer to your base".
 
 Tight formations, carries standing behind, surrounding, ultimates and unspent gold were tested as well. None of them improved the predictions, so the app gives no advice on them. Positions are only recorded once a minute, which is too rarely to see a formation.
 
@@ -101,8 +101,8 @@ Measured on professional games from 2025 and 2026 that the models had never seen
 |---|---|---|
 | Who wins, before the game? | 66.3% of 3,376 games | about 53% |
 | Who wins, from the gold at minutes 10 to 25? | 76.9% of 15,028 moments | about 53% |
-| Who wins a fight, knowing where everyone is? | 68.3% of 1,052 fights | about 54% |
-| Who wins a fight, from gold and levels only? | 65.0% of 2,626 fights | about 54% |
+| Who wins a fight, knowing where everyone is? | 67.9% of 1,307 fights | about 54% |
+| Who wins a fight, from items and levels only? | 65.1% of 3,276 fights | about 54% |
 
 - **Who is playing matters far more than what they pick.** A finished draft moves the win chance by about 3 points on average, and by more than 8 in 1 draft out of 20.
 - **What counts in a draft is how champions are doing right now.** Pairs and lane matchups add a little. How well a player knows their champion adds nothing measurable at professional level.

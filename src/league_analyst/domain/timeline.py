@@ -38,6 +38,7 @@ class PlayerState:
     alive: bool = True
     health: float = 1.0
     """The share that was left at the last reading."""
+    items: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)

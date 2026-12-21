@@ -5,7 +5,7 @@ from typing import Protocol
 
 from league_analyst.application.report import GameReport, Recording, build_report
 from league_analyst.application.train import Knowledge
-from league_analyst.domain.engagement import FightKnowledge
+from league_analyst.domain.engagement import FightJudge
 
 
 class ReplayReader(Protocol):
@@ -14,7 +14,7 @@ class ReplayReader(Protocol):
 
 class ReviewReplay:
     def __init__(
-        self, reader: ReplayReader, knowledge: Knowledge, fights: FightKnowledge | None = None
+        self, reader: ReplayReader, knowledge: Knowledge, fights: FightJudge | None = None
     ) -> None:
         self._reader = reader
         self._knowledge = knowledge

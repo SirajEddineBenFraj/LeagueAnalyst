@@ -40,7 +40,7 @@ export function draftPage(page, state) {
     store.set("series", { id, series, number });
     clearTimeout(saving);
     saving = setTimeout(async () => {
-      plans[id] = (await api(`plans/${id}`, { method: "PUT", json: series })).plan;
+      plans[id] = (await api(`plans/${id}`, { method: "PUT", json: series })).saved;
     }, 500);
   }
 

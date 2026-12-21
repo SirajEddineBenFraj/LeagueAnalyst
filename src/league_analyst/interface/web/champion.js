@@ -2,6 +2,7 @@
 
 import { api, art, championField, championIcon, choices, h, loading, percent, ROLES, roleIcon, send, store } from "./core.js";
 import { count, reveal, settle } from "./fx.js";
+import { gainsView } from "./gains.js";
 import { best, buildPath, item, items, loadItems, runes, skills, spells, styleOf, winRate } from "./plan.js";
 
 export function championPage(page, state, [role, me, them]) {
@@ -71,6 +72,7 @@ export function championPage(page, state, [role, me, them]) {
           changes.length > 0 && h("div", {}, h("h2", { style: "margin-bottom:8px" }, "Change this against them"), h("ul", { class: "changes" }, changes.map((change) => h("li", {}, item(change.item), change.why)))),
           steps,
           h("section", { class: "tile" }, h("h2", {}, `Points: ${priority.join(", then ")}`), h("p", { class: "soft", style: "margin:4px 0 12px" }, "Which ability gets a point at each level."), skills(order)),
+          gainsView(me, role, them),
           !them && opponents(usual),
           proBuilds(),
         ),

@@ -59,6 +59,8 @@ class Track:
     levels: list[int] = field(default_factory=list)
     health: list[float] = field(default_factory=list)
     places: dict[float, tuple[float, float]] = field(default_factory=dict)
+    bags: list[tuple[float, tuple[int, ...]]] = field(default_factory=list)
+    """What they carried, from each second on which that changed."""
     earned: list[tuple[float, int]] = field(default_factory=list)
     """Gold from kills, at the second it arrived."""
     kills: list[float] = field(default_factory=list)
@@ -88,7 +90,12 @@ class Track:
             assists=bisect_right(self.assists, second),
             alive=not self._is_dead(second),
             health=self.health[index],
+            items=self.items_at(second),
         )
+
+    def items_at(self, second: float) -> tuple[int, ...]:
+        index = bisect_right(self.bags, second, key=lambda bag: bag[0])
+        return self.bags[index - 1][1] if index else ()
 
     def position(self, second: float) -> Position | None:
         if self._is_dead(second) or not self.places:
@@ -138,6 +145,7 @@ def read_timeline(
     ]
     for event in events:
         _note(event, tracks)
+    _fill_bags(frames, tracks)
     end = tracks[1].seconds[-1]
     readings = set(tracks[1].seconds)
     seconds = sorted(
@@ -192,6 +200,26 @@ def _event(raw: Json, tracks: dict[int, Track]) -> RawEvent | None:
         gold=gold,
         place=place_on_map(raw["position"]) if "position" in raw else None,
     )
+
+
+def _fill_bags(frames: Sequence[Json], tracks: dict[int, Track]) -> None:
+    bags: dict[int, list[int]] = {number: [] for number in tracks}
+    for event in (event for frame in frames for event in frame["events"]):
+        bag = bags.get(event.get("participantId", 0))
+        if bag is None:
+            continue
+        gained, lost = {
+            "ITEM_PURCHASED": (event.get("itemId"), None),
+            "ITEM_DESTROYED": (None, event.get("itemId")),
+            "ITEM_SOLD": (None, event.get("itemId")),
+            "ITEM_UNDO": (event.get("afterId"), event.get("beforeId")),
+        }.get(event["type"], (None, None))
+        if lost in bag:
+            bag.remove(lost)
+        if gained:
+            bag.append(gained)
+        if gained or lost:
+            tracks[event["participantId"]].bags.append((event["timestamp"] / 1000, tuple(bag)))
 
 
 def _note(event: RawEvent, tracks: dict[int, Track]) -> None:

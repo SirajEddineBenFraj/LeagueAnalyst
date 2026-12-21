@@ -13,9 +13,12 @@ from league_analyst.application.review_replay import ReviewReplay
 from league_analyst.application.review_vod import ReviewVod
 from league_analyst.application.study_matchup import StudyMatchup
 from league_analyst.application.train import Knowledge, TrainModels
-from league_analyst.domain.engagement import FightKnowledge
+from league_analyst.domain.engagement import FightJudge, FightKnowledge
 from league_analyst.domain.items import Item
 from league_analyst.domain.pro_games import ProGame
+from league_analyst.domain.series import Series
+from league_analyst.domain.stats import Armory
+from league_analyst.domain.tier_list import TierList
 from league_analyst.infrastructure.broadcast_reader import BroadcastReader
 from league_analyst.infrastructure.champions import ChampionCatalog
 from league_analyst.infrastructure.item_catalog import load_items
@@ -26,7 +29,6 @@ from league_analyst.infrastructure.leaguepedia import Leaguepedia
 from league_analyst.infrastructure.minimap_detector import ChampionLocator, NoLocator, YoloLocator
 from league_analyst.infrastructure.opgg import OpGg
 from league_analyst.infrastructure.oracles_elixir import OraclesElixirHistory
-from league_analyst.infrastructure.plan_store import PlanStore
 from league_analyst.infrastructure.pro_builds import ProBuilds
 from league_analyst.infrastructure.pro_fights import ProFights
 from league_analyst.infrastructure.pro_library import ProLibrary
@@ -35,6 +37,7 @@ from league_analyst.infrastructure.ranked_builds import RankedBuilds
 from league_analyst.infrastructure.ranked_games import ChallengerGames
 from league_analyst.infrastructure.replay_reader import RoflReader
 from league_analyst.infrastructure.riot_api import RiotMatches, load_key
+from league_analyst.infrastructure.saved_files import SavedFiles
 from league_analyst.infrastructure.sklearn_fitter import SklearnFitter
 from league_analyst.infrastructure.youtube import YouTube
 
@@ -73,18 +76,26 @@ class Workspace:
         return TrainModels(history, history, SklearnFitter())
 
     @property
-    def fights(self) -> JsonStore[FightKnowledge]:
-        return JsonStore(FightKnowledge, self.root / "data" / "models" / "fights.json")
+    def fights_file(self) -> Path:
+        return self.root / "data" / "models" / "fight-model.json"
 
-    def load_fights(self) -> FightKnowledge | None:
+    @property
+    def fights(self) -> JsonStore[FightKnowledge]:
+        return JsonStore(FightKnowledge, self.fights_file)
+
+    def armory(self) -> Armory:
+        items = load_items(self.champions / "item.json", for_sale=False)
+        return Armory(self.catalog().stats(), items)
+
+    def load_fights(self) -> FightJudge | None:
         """None until `league-analyst learn-fights` has run."""
         try:
-            return self.fights.load()
+            return FightJudge(self.fights.load(), self.armory())
         except FileNotFoundError:
             return None
 
     def pro_fights(self) -> ProFights:
-        return ProFights(self.wiki(), self.pro_library().games())
+        return ProFights(self.wiki(), self.pro_library().games(), self.armory())
 
     def learn_fights(self) -> LearnFights:
         return LearnFights(self.pro_fights(), SklearnFitter())
@@ -131,8 +142,11 @@ class Workspace:
         key = load_key(self.root / "data" / "youtube-key.txt", "YOUTUBE_API_KEY")
         return YouTube(key, self.root / "data" / "videos")
 
-    def plans(self) -> PlanStore:
-        return PlanStore(self.root / "data" / "plans")
+    def plans(self) -> SavedFiles[Series]:
+        return SavedFiles(Series, self.root / "data" / "plans")
+
+    def tier_lists(self) -> SavedFiles[TierList]:
+        return SavedFiles(TierList, self.root / "data" / "tier-lists")
 
     def opgg(self) -> OpGg:
         return OpGg(self.root / "data" / "opgg")

@@ -12,6 +12,7 @@ from league_analyst.domain.draft import Side
 from league_analyst.domain.fight_check import standoff_at
 from league_analyst.domain.fights import find_fights
 from league_analyst.domain.pro_games import ProGame
+from league_analyst.domain.stats import Armory
 from league_analyst.infrastructure.leaguepedia import Leaguepedia, LeaguepediaError
 from league_analyst.infrastructure.riot_timeline import read_timeline
 
@@ -23,14 +24,15 @@ MOST_FAILURES = 5
 
 
 class ProFights:
-    def __init__(self, wiki: Leaguepedia, games: Sequence[ProGame]) -> None:
+    def __init__(self, wiki: Leaguepedia, games: Sequence[ProGame], armory: Armory) -> None:
         self._wiki = wiki
+        self._armory = armory
         shared = [game for game in games if game.has_timeline]
         self._games = sorted(shared, key=lambda game: game.played_at)
 
     def collect(self, count: int) -> Iterator[int]:
         """Gets the newest games that are not here yet. Yields how many are left."""
-        newest = [game.game_id for game in self._games[-count:]]
+        newest = [game.game_id for game in self._games[max(0, len(self._games) - count) :]]
         missing = [name for name in reversed(newest) if not self._wiki.has_match(name)]
         failures = 0
         for start in range(0, len(missing), GAMES_PER_QUESTION):
@@ -46,17 +48,19 @@ class ProFights:
     def fights(self) -> Iterator[PastFight]:
         here = [game.game_id for game in self._games if self._wiki.has_match(game.game_id)]
         with ProcessPoolExecutor(WORKERS) as pool:
-            work = pool.map(_read_saved, repeat(self._wiki.folder), here, chunksize=20)
+            work = pool.map(
+                _read_saved, repeat(self._wiki.folder), here, repeat(self._armory), chunksize=20
+            )
             for found in work:
                 yield from found
 
 
-def _read_saved(folder: Path, game_id: str) -> list[PastFight]:
+def _read_saved(folder: Path, game_id: str, armory: Armory) -> list[PastFight]:
     saved = Leaguepedia(folder).match(game_id)
-    return read_fights(*saved) if saved else []
+    return read_fights(*saved, armory) if saved else []
 
 
-def read_fights(match: Json, timeline_data: Json) -> list[PastFight]:
+def read_fights(match: Json, timeline_data: Json, armory: Armory) -> list[PastFight]:
     """Every fight with a winner, and how things stood at the last reading before it."""
     timeline, events = read_timeline(match, timeline_data, str)
     readings = [snapshot for snapshot in timeline if snapshot.is_reading]
@@ -66,5 +70,7 @@ def read_fights(match: Json, timeline_data: Json) -> list[PastFight]:
         known = [reading for reading in readings if reading.clock <= start]
         if known and known[-1].clock >= 120 and fight.winner:
             later = start - known[-1].clock
-            found.append(PastFight(standoff_at(known[-1]), later, fight.winner is Side.BLUE))
+            found.append(
+                PastFight(standoff_at(known[-1], armory), later, fight.winner is Side.BLUE)
+            )
     return found
