@@ -4,19 +4,13 @@ import pytest
 
 from league_analyst.application.ports import Picks, VodScan
 from league_analyst.application.review_vod import ReviewRequest, ReviewVod
-from league_analyst.application.train import Knowledge
 from league_analyst.domain.draft import Role, Side
-from league_analyst.domain.draft_history import DraftHistory
 from league_analyst.domain.hud import HudReading, TeamReading
-from league_analyst.domain.logistic import LogisticModel, ModelQuality
 from league_analyst.domain.minimap import Sighting
 from league_analyst.domain.review import Verdict
+from tests.application.test_report import KNOWLEDGE
 
 PICKS = {side: {role: f"{side}-{role}" for role in Role} for side in Side}
-QUALITY = ModelQuality(1, 1.0, 0.1, 0.7)
-KNOWLEDGE = Knowledge(
-    DraftHistory(), LogisticModel(0, (1,) * 7), QUALITY, LogisticModel(0, (0.74,)), QUALITY
-)
 
 
 class FakeReader:
