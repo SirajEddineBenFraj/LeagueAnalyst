@@ -64,9 +64,11 @@ class ScoutApi:
         job = self._jobs.get(f"jungler {team}")
         if job is None or job.error:
             job = self._jobs.start(f"jungler {team}", lambda: self._watch(team))
+        # Asked before the result. Work that ends in between would leave the page with half of it.
+        done = job.done
         found = self._junglers.get(team)
         content = TypeAdapter(JunglerScout).dump_python(found, mode="json") if found else None
-        return {"jungler": content, "done": job.done, "error": job.error}
+        return {"jungler": content, "done": done, "error": job.error}
 
     async def risks(self, request: Request) -> Json:
         """For each of my champions, the ones their player likes that beat it."""
