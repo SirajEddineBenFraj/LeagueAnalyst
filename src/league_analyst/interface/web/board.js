@@ -1,13 +1,17 @@
 // The two rows of champion cards with the banner between them. Used live and for finished games.
 
-import { h, ROLES, roleIcon, s, splashOf, percent, points } from "./core.js";
+import { art, h, ROLES, roleIcon, s, percent, points, TALL } from "./core.js";
 
-export function card({ side, role, player, champion, number, change, note, active, mine }) {
-  const art = champion && h("div", { class: "art", style: `background-image:url("${splashOf(champion)}")` });
+/** Pressing a card opens what `onOpen` shows. Without it, the card only shows. */
+export function card({ side, role, player, champion, number, change, note, active, mine, chosen, onOpen }) {
+  const press = champion && onOpen;
   return h(
-    "div",
-    { class: `card ${side}${active ? " active" : ""}${mine ? " mine" : ""}${champion ? "" : " open"}` },
-    art,
+    press ? "button" : "div",
+    {
+      class: `card ${side}${active ? " active" : ""}${mine ? " mine" : ""}${champion ? " press" : " open"}`,
+      onclick: press && onOpen, "aria-expanded": press ? String(Boolean(chosen)) : null, "data-champion": champion,
+    },
+    champion && art(champion, side, { shape: TALL, class: `art${chosen ? " lit" : ""}` }),
     number && h("span", { class: "number" }, number),
     h(
       "div",
@@ -20,12 +24,12 @@ export function card({ side, role, player, champion, number, change, note, activ
   );
 }
 
-export const row = (side, cards) => h("section", { class: `row ${side}`, "aria-label": `${side} team` }, cards);
+export const row = (side, cards) => h("section", { class: `row dim ${side}`, "aria-label": `${side} team` }, cards);
 
 /** One pick often moves the chance by less than a point, so the decimal is shown, but small. */
-function bigNumber(chance) {
+function bigNumber(chance, side) {
   const [whole, decimal] = percent(chance, 1).slice(0, -1).split(".");
-  return h("b", {}, whole, h("small", {}, `.${decimal}`));
+  return h("b", { class: `grain melt ${side}` }, whole, h("small", {}, `.${decimal}`));
 }
 
 export function banner({ blue, red, chance, left, right, middle }) {
@@ -33,8 +37,8 @@ export function banner({ blue, red, chance, left, right, middle }) {
     "section",
     { class: "banner" },
     h("div", { class: "half blue" }, left),
-    h("div", { class: "score blue" }, h("span", {}, blue), bigNumber(chance)),
-    h("div", { class: "score red" }, bigNumber(1 - chance), h("span", {}, red)),
+    h("div", { class: "score" }, bigNumber(chance, "blue"), h("span", {}, blue)),
+    h("div", { class: "score" }, bigNumber(1 - chance, "red"), h("span", {}, red)),
     h("div", { class: "half red" }, right),
     middle && h("div", { class: "notch" }, middle),
   );

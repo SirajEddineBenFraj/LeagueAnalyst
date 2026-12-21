@@ -51,7 +51,7 @@ def client(workspace: Workspace) -> Iterator[TestClient]:
 
 def test_the_app_loads_with_everything_it_needs(client: TestClient) -> None:
     assert "LeagueAnalyst" in client.get("/").text
-    for file in ("app.js", "style.css", "map.js", "logo.svg"):
+    for file in ("app.js", "style.css", "fx.js", "room.html", "room.js", "logo.svg"):
         assert client.get(f"/{file}").status_code == 200
     state = client.get("/api/state").json()
     assert (state["hasKey"], state["replays"][0]["file"]) == (False, REPLAY)

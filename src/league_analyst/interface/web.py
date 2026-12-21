@@ -44,7 +44,7 @@ class App:
         self._knowledge: tuple[float, Knowledge] | None = None
 
     def build(self) -> Starlette:
-        rooms = RoomsApi(lambda: set(self._workspace.catalog().names.values()))
+        rooms = RoomsApi(lambda: self._workspace.catalog().names)
         icons = StaticFiles(directory=self._workspace.champions, check_dir=False)
         return Starlette(
             routes=[
@@ -97,9 +97,22 @@ class App:
             "accuracy": knowledge.draft_quality.accuracy,
             "gamesLearned": history.games,
             "hasKey": self._workspace.has_riot_key(),
+            "patch": catalog.patch,
+            "knowsFights": self._workspace.load_fights() is not None,
             "replays": [_summary(r, reviewed) for r in self._replays().replays()],
             "reviewed": reviewed,
+            "titles": {name: title for name in reviewed if (title := self._title(name))},
         }
+
+    def _title(self, name: str) -> str | None:
+        """Professional games are saved under an id nobody would recognise."""
+        game = self._workspace.pro_library().find(name)
+        if game is None:
+            return None
+        return (
+            f"{game.draft.blue.team} against {game.draft.red.team}, "
+            f"{game.league} game {game.number}, {game.played_at:%Y-%m-%d}"
+        )
 
     async def draft(self, request: Request) -> Json:
         body = await request.json()

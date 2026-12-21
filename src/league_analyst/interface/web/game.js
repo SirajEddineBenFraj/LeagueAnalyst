@@ -2,7 +2,9 @@
 
 import { banner, finishedBoard, row } from "./board.js";
 import { championIcon, h, mmss, percent, points, roleIcon, SIDES } from "./core.js";
-import { mapView } from "./mapview.js";
+import { fightsView } from "./fight.js";
+import { reveal } from "./fx.js";
+import { mapView, screenView } from "./mapview.js";
 import { findingView } from "./moments.js";
 
 const STATS = {
@@ -23,13 +25,15 @@ export function gamePage(page, game, name, state) {
     last ? last[side].kills : game.players.filter((p) => p.result.side === side).reduce((sum, p) => sum + p.result.kills, 0),
   );
   const views = {
-    ...(hasMap && { map: ["Map", () => mapView(game, teams, mine, name)] }),
+    ...(hasMap && { map: [game.vod || game.video ? "Watch" : "Map", () => mapView(game, teams, mine, name)] }),
+    ...(!hasMap && game.vod && { map: ["Watch", () => screenView(game)] }),
+    ...(game.fights.length && { fights: ["Fights", () => fightsView(game, teams, mine, jump)] }),
     ...(game.players.length && { players: ["Players", () => playersView(game, mine, hasMap && jump)] }),
     draft: ["Draft", () => draftView(game, teams, mine)],
     ...(hasMap && { decisions: ["Decisions", () => decisionsView(game, teams, jump)] }),
   };
   const body = h("div", { class: "view" });
-  const tabs = h("div", { class: "tabs", role: "tablist" });
+  const tabs = h("div", { class: "choices", role: "tablist" });
   let stop = () => {};
 
   function open(key, clock) {
@@ -38,6 +42,7 @@ export function gamePage(page, game, name, state) {
     const view = views[key][1]();
     stop = view.stop ?? (() => {});
     body.replaceChildren(view.node);
+    reveal(body, { duration: 240 });
     if (clock !== undefined) view.seek(clock);
   }
   const jump = (clock) => open("map", clock);
@@ -55,9 +60,8 @@ export function gamePage(page, game, name, state) {
       h(
         "header",
         { class: "top" },
-        h("a", { href: "#/replays" }, "All replays"),
-        h("h1", {}, h("span", { class: "blue" }, teams.blue), h("b", {}, `${kills[0]} : ${kills[1]}`), h("span", { class: "red" }, teams.red)),
-        h("p", {}, facts.join(" · ")),
+        h("h2", {}, teams.blue, h("b", {}, h("span", { class: "blue-ink" }, kills[0]), " : ", h("span", { class: "red-ink" }, kills[1])), teams.red),
+        h("p", {}, facts.join(", ")),
         tabs,
       ),
       game.note && h("p", { class: "hint" }, game.note),
@@ -112,7 +116,7 @@ function playerReport({ result, advice, comparisons, deaths }, mine, jump) {
       {},
       roleIcon(result.role),
       h("h1", {}, `${who} on ${result.champion}`),
-      h("p", {}, `${result.kills} / ${result.deaths} / ${result.assists} · ${result.won ? "Won" : "Lost"}`),
+      h("p", {}, `${result.kills} / ${result.deaths} / ${result.assists}, ${result.won ? "won" : "lost"}`),
     ),
     h("h2", {}, "What to work on first"),
     advice.length

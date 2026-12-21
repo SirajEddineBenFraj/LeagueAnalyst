@@ -105,6 +105,11 @@ def test_a_won_fight_should_lead_somewhere() -> None:
     assert converted[BLUE].title == "Turned a 3-1 fight into 2 towers and 1 dragon"
 
 
+def test_an_objective_just_before_the_fight_counts() -> None:
+    game = play({180: ({"dragons": 1}, {}), 200: ({"kills": 3}, {"kills": 1})})
+    assert review(ConversionRule(), game)[BLUE].title == "Turned a 3-1 fight into 1 dragon"
+
+
 def test_the_fight_that_ends_the_game_is_not_a_wasted_one() -> None:
     assert review(ConversionRule(), play({380: ({"kills": 4}, {})})) == {}
 

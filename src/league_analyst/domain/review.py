@@ -125,6 +125,8 @@ class ConversionRule:
     """Kills only matter if they lead to something permanent."""
 
     window_seconds = 90
+    seconds_before = 45
+    """Teams often fight over an objective they have just taken."""
 
     def review(self, game: Game) -> Iterator[Finding]:
         for fight in game.fights:
@@ -132,7 +134,7 @@ class ConversionRule:
             if side is None or fight.margin(side) < CLEAR_WIN:
                 continue
             deadline = fight.after.clock + self.window_seconds
-            taken = game.objectives(side, fight.before.clock, deadline)
+            taken = game.objectives(side, fight.before.clock - self.seconds_before, deadline)
             score = f"{fight.kills[side]}-{fight.kills[side.opponent]}"
             span = (fight.before, fight.after)
             if taken:
@@ -141,7 +143,8 @@ class ConversionRule:
                     Verdict.GOOD,
                     span,
                     f"Turned a {score} fight into {describe(taken)}",
-                    f"They took {describe(taken)} within {self.window_seconds} seconds of winning.",
+                    f"They took {describe(taken)} around this fight or in the "
+                    f"{self.window_seconds} seconds after it.",
                     "This is how leads grow. Agree on the next target before the fight ends.",
                 )
             elif game.timeline[-1].clock >= deadline:

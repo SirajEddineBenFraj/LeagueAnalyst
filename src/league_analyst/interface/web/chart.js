@@ -98,7 +98,7 @@ export function createChart(game, turning, onSeek, onMoment) {
     const lead = timeline[index].blue.gold - timeline[index].red.gold;
     tip.hidden = false;
     tip.textContent =
-      `${mmss(clock)} · blue ${percent(chances[index])} · ` +
+      `${mmss(clock)}, blue ${percent(chances[index])}, ` +
       `${lead >= 0 ? "blue" : "red"} +${thousands(Math.abs(lead))} gold`;
     tip.style.left = `${Math.min(width - tip.offsetWidth, Math.max(0, x(clock) + 10))}px`;
   }

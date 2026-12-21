@@ -1,40 +1,80 @@
-import { banner, card, row, stepChart } from "./board.js";
-import { api, championIcon, h, percent, points, ROLES, roleIcon, SIDES, title, toast } from "./core.js";
+// The draft room: a whole series, with live win chances, plans for every lane, and similar pro games.
 
-const STORE = "league-analyst-draft";
+import { banner, card, row, stepChart } from "./board.js";
+import { api, art, championIcon, choices, h, loading, percent, points, ROLES, roleIcon, send, SIDES, store, title, toast } from "./core.js";
+import { reveal, revealAll } from "./fx.js";
+import { inviteBox } from "./invite.js";
+import { planRow } from "./plan.js";
+import { proGame } from "./pro.js";
+
 const TOTAL = 20;
-const fresh = () => ({ teams: { blue: "Gen.G", red: "Bilibili Gaming" }, firstPick: "blue", unavailable: [], champions: [] });
+const other = (side) => (side === "blue" ? "red" : "blue");
+const newId = () => `plan-${Date.now().toString(36)}`;
+const newGame = (first = "blue") => ({ champions: [], first_team_side: first, won_by_first_team: null, note: "" });
+const newSeries = () => ({
+  name: "New plan",
+  teams: [{ name: "Gen.G", players: {} }, { name: "Bilibili Gaming", players: {} }],
+  best_of: 5,
+  fearless: true,
+  games: [newGame()],
+});
+/** Where the picks are among the twenty bans and picks. */
+export const picksOf = (game) => [...game.champions.slice(6, 12), ...game.champions.slice(16, 20)];
 
 export function draftPage(page, state) {
-  const draft = { ...fresh(), ...JSON.parse(localStorage.getItem(STORE) ?? "{}") };
   const rosters = Object.fromEntries(state.teams.map((team) => [team.name, team.players]));
-  let role = null, search = "", request = 0;
+  let { id, series, number } = { id: newId(), series: newSeries(), number: 0, ...store.get("series", {}) };
+  number = Math.min(number, series.games.length - 1);
+  let plans = {}, role = null, search = "", request = 0, open = null, view = null, similar = null, fresh = null, saving;
 
   const board = h("div", { class: "board" });
   const panel = h("aside", { class: "panel" });
   const grid = h("div", { class: "grid" });
   page.replaceChildren(h("div", { class: "draft" }, board, panel));
 
-  async function update(change = {}) {
-    Object.assign(draft, change);
-    const mine = ++request;
-    const teams = Object.fromEntries(SIDES.map((side) => [side, { name: draft.teams[side], players: rosters[draft.teams[side]] ?? {} }]));
-    let view;
-    try {
-      view = await api("draft", { method: "POST", json: { ...draft, teams } });
-    } catch (error) {
-      draft.champions.pop();
-      return toast(error.message);
-    }
-    if (mine !== request) return;
-    localStorage.setItem(STORE, JSON.stringify(draft));
-    drawBoard(view);
-    drawPanel(view);
+  const game = () => series.games[number];
+  const teamOn = (side) => series.teams[(game().first_team_side === "blue") === (side === "blue") ? 0 : 1];
+  const usedBefore = (count) => (series.fearless ? series.games.slice(0, count).flatMap(picksOf) : []);
+
+  function save() {
+    store.set("series", { id, series, number });
+    clearTimeout(saving);
+    saving = setTimeout(async () => {
+      plans[id] = (await api(`plans/${id}`, { method: "PUT", json: series })).plan;
+    }, 500);
   }
 
-  const choose = (champion) => update({ champions: [...draft.champions, champion] });
+  async function update() {
+    const mine = ++request;
+    const teams = Object.fromEntries(SIDES.map((side) => [side, { name: teamOn(side).name, players: rosters[teamOn(side).name] ?? {} }]));
+    try {
+      const answer = await send("draft", { champions: game().champions, unavailable: usedBefore(number), teams, firstPick: "blue" });
+      if (mine !== request) return;
+      view = answer;
+    } catch (error) {
+      game().champions.pop();
+      return toast(error.message);
+    }
+    save();
+    drawBoard();
+    drawPanel();
+  }
 
-  function drawBoard(view) {
+  function choose(champion) {
+    // A change to an earlier game could take away champions that later games use.
+    game().champions.push(champion);
+    fresh = champion;
+    similar = null;
+    update();
+  }
+
+  function goTo(next) {
+    number = next;
+    open = similar = null;
+    update();
+  }
+
+  function drawBoard() {
     const moves = view.steps.slice(1).map((step) => ({ ...step.move, change: step.change }));
     const chance = view.steps.at(-1).blue_chance;
     const cards = (side) => {
@@ -45,11 +85,16 @@ export function draftPage(page, state) {
         const pick = picks.findIndex((m) => m.champion === champion);
         const active = !champion && waiting;
         if (active) waiting = false;
+        const chosen = open?.side === side && open.role === place;
         return card({
-          side, role: place, champion, active,
+          side, role: place, champion, active, chosen,
           player: view.draft[side].players[place],
           number: champion && `Pick ${pick + 1}`,
           change: champion && picks[pick].change,
+          onOpen: () => {
+            open = chosen ? null : { side, role: place };
+            drawBoard();
+          },
         });
       });
     };
@@ -68,36 +113,113 @@ export function draftPage(page, state) {
     const teamSelect = (side) =>
       h(
         "select",
-        { "aria-label": `${side} team`, onchange: (event) => update({ teams: { ...draft.teams, [side]: event.target.value } }) },
-        ["Unknown team", ...Object.keys(rosters)].map((name) => h("option", { selected: name === draft.teams[side] }, name)),
+        { "aria-label": `${side} team`, onchange: (event) => { teamOn(side).name = event.target.value; update(); } },
+        ["Unknown team", ...Object.keys(rosters)].map((name) => h("option", { selected: name === teamOn(side).name }, name)),
       );
     const caption = h("p", {}, describe(null));
     function describe(step) {
-      if (!step) return `${draft.champions.length} of ${TOTAL} bans and picks`;
+      if (!step) return game().champions.length ? `${game().champions.length} of ${TOTAL} bans and picks` : "Point at a step to see what it changed";
       if (!step.move) return `Before the draft: ${percent(step.blue_chance, 1)} for blue`;
       return `${title(step.move.side)} ${step.move.action} ${step.move.champion}: ${points(step.change)} points`;
     }
     const chart = stepChart(view.steps, TOTAL, (step) => (caption.textContent = describe(step)));
+    const rowOf = (side) => {
+      if (open?.side !== other(side)) return row(side, cards(side));
+      const [mine, theirs] = [view.draft[open.side], view.draft[side]];
+      const champion = mine.picks[open.role];
+      if (!champion) return row(side, cards(side));
+      return planRow({
+        side: open.side, champion, role: open.role, against: theirs.picks[open.role], enemies: Object.values(theirs.picks),
+        onClose: () => { open = null; drawBoard(); },
+      });
+    };
+    const rows = [rowOf("blue"), rowOf("red")];
     board.replaceChildren(
-      row("blue", cards("blue")),
-      banner({
-        blue: "to win", red: "to win", chance,
-        left: [teamSelect("blue"), bans("blue")],
-        right: [teamSelect("red"), bans("red")],
-        middle: [chart, caption],
-      }),
-      row("red", cards("red")),
+      seriesBar(),
+      rows[0],
+      banner({ blue: "to win", red: "to win", chance, left: [teamSelect("blue"), bans("blue")], right: [teamSelect("red"), bans("red")], middle: [chart, caption] }),
+      rows[1],
+    );
+    const plan = board.querySelector(".plan");
+    if (plan) reveal(plan, { duration: 260 });
+    if (fresh) {
+      const picked = board.querySelector(`.card[data-champion="${CSS.escape(fresh)}"]`);
+      if (picked) {
+        reveal(picked);
+        const colour = picked.querySelector(".art");
+        colour.classList.add("lit");
+        setTimeout(() => colour.classList.remove("lit"), 1400);
+      }
+      fresh = null;
+    }
+  }
+
+  function seriesBar() {
+    const games = Array.from({ length: series.best_of }, (_, i) => {
+      const result = series.games[i]?.won_by_first_team;
+      return h(
+        "button",
+        {
+          class: result === null || result === undefined ? "" : result ? "won" : "lost",
+          "aria-pressed": String(i === number), disabled: i >= series.games.length, title: `Game ${i + 1}`, onclick: () => goTo(i),
+        },
+        String(i + 1),
+      );
+    });
+    const names = h(
+      "select",
+      { "aria-label": "Saved plans", onchange: (event) => pickPlan(event.target.value) },
+      h("option", { value: "" }, "Plans"),
+      h("option", { value: "new" }, "Start a new plan"),
+      h("option", { value: "copy" }, "Duplicate this plan"),
+      Object.keys(plans).length > 1 && h("option", { value: "delete" }, "Delete this plan"),
+      Object.entries(plans).filter(([key]) => key !== id).map(([key, plan]) => h("option", { value: `open:${key}` }, plan.name)),
+    );
+    const used = usedBefore(number).length;
+    return h(
+      "header",
+      { class: "series" },
+      h("input", { class: "plan-name", value: series.name, "aria-label": "Name of this plan", maxlength: 60, onchange: (event) => { series.name = event.target.value.trim() || "Plan"; save(); } }),
+      names,
+      h("div", { class: "choices", role: "group", "aria-label": "Games" }, games),
+      h("select", { "aria-label": "Length", onchange: (event) => { const length = Number(event.target.value); if (length < series.games.length) { toast("This plan already has more games than that"); return drawBoard(); } series.best_of = length; update(); } }, [1, 3, 5].map((n) => h("option", { value: n, selected: n === series.best_of }, `Best of ${n}`))),
+      h("button", { "aria-pressed": String(series.fearless), title: "Every champion can only be picked once in the series", onclick: () => { series.fearless = !series.fearless; update(); } }, "Fearless"),
+      used > 0 && h("span", { class: "soft" }, `${used} champions used`),
+      h("span", { class: "spacer" }),
+      h("button", { onclick: () => inviteBox(series, number) }, "Draft online"),
     );
   }
 
-  function drawPanel(view) {
+  async function pickPlan(choice) {
+    if (choice === "new") [id, series, number] = [newId(), newSeries(), 0];
+    else if (choice === "copy") {
+      id = newId();
+      series = { ...structuredClone(series), name: `${series.name}, copy` };
+      toast("This is the copy. The original is saved");
+    } else if (choice === "delete") {
+      if (!confirm(`Delete “${series.name}”? This can't be undone.`)) return drawBoard();
+      await api(`plans/${id}`, { method: "DELETE" });
+      delete plans[id];
+      [id, series] = Object.entries(plans)[0];
+      number = 0;
+    } else if (choice.startsWith("open:")) {
+      id = choice.slice(5);
+      [series, number] = [plans[id], 0];
+    } else return;
+    series = { name: series.name, teams: series.teams, best_of: series.best_of, fearless: series.fearless, games: series.games };
+    goTo(number);
+  }
+
+  function drawPanel() {
     const { next_action: action, next_side: side } = view;
+    if (similar) return drawSimilar();
+    const locked = number < series.games.length - 1;
     const head = action
-      ? h("header", { class: `turn ${side}` }, h("h1", {}, `${title(side)} ${action}s`), h("p", {}, action === "ban" ? "Best bans are champions the other team would gain most from." : "Best picks add the most to the win chance right now."))
-      : h("header", { class: "turn" }, h("h1", {}, "Draft complete"), h("p", {}, summary(view)));
+      ? h("header", { class: "turn" }, h("h1", { class: side }, `${title(side)} ${action}s`), h("p", {}, action === "ban" ? "Best bans are champions the other team would gain most from." : "Best picks add the most to the win chance right now."))
+      : h("header", { class: "turn" }, h("h1", {}, "Draft complete"), h("p", {}, summary()));
     const suggestions = h(
       "ol",
-      { class: "suggestions" },
+      { class: "suggestions dim" },
       view.suggestions.map((option) =>
         h(
           "li",
@@ -105,8 +227,9 @@ export function draftPage(page, state) {
           h(
             "button",
             { onclick: () => choose(option.champion) },
+            art(option.champion, side),
             championIcon(option.champion),
-            h("span", {}, h("strong", {}, option.champion), h("small", {}, `${title(option.role)} · ${option.games || "no"} games by ${action === "ban" ? "their" : "this"} player`)),
+            h("span", {}, h("strong", {}, option.champion), h("small", {}, `${title(option.role)}, ${option.games || "no"} games by ${action === "ban" ? "their" : "this"} player`)),
             h("b", { class: option.gain >= 0 ? "up" : "down" }, points(option.gain, action === "ban" ? 2 : 1)),
           ),
         ),
@@ -121,37 +244,74 @@ export function draftPage(page, state) {
         return button;
       }),
     );
-    const last = draft.champions.length === 0;
+    const empty = game().champions.length === 0;
+    const picked = SIDES.flatMap((s) => Object.keys(view.draft[s].picks)).length;
     panel.replaceChildren(
-      head,
-      ...(action ? [suggestions, h("div", { class: "find" }, field, filters), grid] : []),
-      h(
-        "footer",
-        {},
-        h("button", { disabled: last, onclick: () => update({ champions: draft.champions.slice(0, -1) }) }, "Undo"),
-        h("button", { disabled: last, onclick: () => update({ champions: [] }) }, "Restart"),
-        h("button", { onclick: () => update({ firstPick: draft.firstPick === "blue" ? "red" : "blue", champions: [] }) }, `First pick: ${draft.firstPick}`),
-        !action && h("button", { class: "primary", onclick: nextGame }, "Next game, fearless"),
-        draft.unavailable.length > 0 && h("button", { onclick: () => update({ unavailable: [], champions: [] }) }, `Clear ${draft.unavailable.length} used champions`),
-      ),
+      ...[
+        head,
+        action ? [suggestions, h("div", { class: "find" }, field, filters), grid] : afterDraft(),
+        picked >= 3 && h("button", { onclick: findSimilar }, "Find pro games like this"),
+        h(
+          "footer",
+          {},
+          h("button", { disabled: empty || locked, title: locked ? "Later games build on this one" : null, onclick: () => { game().champions.pop(); open = null; update(); } }, "Undo"),
+          h("button", { disabled: empty || locked, onclick: () => { game().champions = []; open = null; update(); } }, "Restart"),
+          h("button", { disabled: !empty || locked, title: empty ? null : "Restart the draft first", onclick: () => { game().first_team_side = other(game().first_team_side); update(); } }, "Swap sides"),
+          number > 0 && !locked && h("button", { onclick: () => { series.games.pop(); series.games.at(-1).won_by_first_team = null; goTo(number - 1); } }, "Remove this game"),
+        ),
+      ].flat().filter(Boolean),
     );
-    drawGrid(action);
+    if (action) drawGrid(action);
+    else reveal(head, { duration: 240 });
   }
 
-  function nextGame() {
-    const picks = [...document.querySelectorAll(".card strong")].map((name) => name.textContent);
-    update({ unavailable: [...draft.unavailable, ...picks], champions: [] });
+  function afterDraft() {
+    const result = game().won_by_first_team;
+    const [first, second] = series.teams.map((team) => team.name);
+    const wins = series.games.filter((g) => g.won_by_first_team !== null).map((g) => g.won_by_first_team);
+    const over = Math.max(wins.filter(Boolean).length, wins.filter((w) => !w).length) > series.best_of / 2;
+    const finish = (won) => {
+      game().won_by_first_team = won;
+      const count = series.games.filter((g) => g.won_by_first_team === won).length;
+      if (number === series.games.length - 1 && count <= series.best_of / 2 && series.games.length < series.best_of) {
+        series.games.push(newGame(other(game().first_team_side)));
+        return goTo(number + 1);
+      }
+      update();
+    };
+    return [
+      h("h2", {}, over ? "Series decided. Who won this game?" : "Who won this game?"),
+      choices("Winner", [[true, first], [false, second]], result, finish),
+      h("p", { class: "small" }, "Press a champion to see its lane plan."),
+    ];
   }
 
-  function summary(view) {
-    const [start, end] = [view.steps[0].blue_chance, view.steps.at(-1).blue_chance];
-    const gain = end - start;
+  async function findSimilar() {
+    similar = [];
+    drawSimilar(true);
+    const [mine, theirs] = game().first_team_side === "blue" ? ["blue", "red"] : ["red", "blue"];
+    similar = (await send("pro/similar", { mine: view.draft[mine].picks, theirs: view.draft[theirs].picks })).games;
+    drawSimilar();
+  }
+
+  function drawSimilar(waiting) {
+    const list = h("div", { class: "list" }, similar.map((found) => proGame(found, { compact: true })));
+    panel.replaceChildren(
+      h("header", { class: "turn" }, h("h1", {}, "Played like yours"), h("p", {}, "Marked champions are in your draft too. Open a game to watch it with its turning points.")),
+      waiting ? loading("Comparing with every pro game") : similar.length ? list : h("p", {}, "No pro game shares two champions with this draft."),
+      h("button", { onclick: () => { similar = null; drawPanel(); } }, "Back to the draft"),
+    );
+    revealAll(list.children);
+  }
+
+  function summary() {
+    const gain = view.steps.at(-1).blue_chance - view.steps[0].blue_chance;
     if (Math.abs(gain) < 0.01) return "Neither team gained from this draft.";
-    return `${draft.teams[gain > 0 ? "blue" : "red"]} gained ${Math.abs(gain * 100).toFixed(1)} points from it. Half of professional drafts move the chance by less than 3.`;
+    return `${teamOn(gain > 0 ? "blue" : "red").name} gained ${Math.abs(gain * 100).toFixed(1)} points from it. Half of professional drafts move the chance by less than 3.`;
   }
 
   function drawGrid(action) {
-    const used = new Set([...draft.champions, ...draft.unavailable]);
+    const used = new Set([...game().champions, ...usedBefore(number)]);
     const shown = state.champions.filter(
       (c) => c.name.toLowerCase().includes(search.trim().toLowerCase()) && (!role || c.roles.slice(0, 2).includes(role)),
     );
@@ -164,5 +324,9 @@ export function draftPage(page, state) {
     );
   }
 
+  api("plans").then((answer) => {
+    plans = answer.plans;
+    if (view) drawBoard();
+  });
   update();
 }

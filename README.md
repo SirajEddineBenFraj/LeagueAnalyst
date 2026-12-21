@@ -1,12 +1,12 @@
 # LeagueAnalyst
 
-Reviews League of Legends games like an analyst would: who won the draft, which moments decided the game, which fights weren't worth taking, and what each player should work on. It reads League replay files and tournament videos.
+Prepares and reviews League of Legends games like an analyst would: how to draft a series, how to play a matchup, what to build, which moments decided a game, and which fights were worth taking.
 
-![The draft room: ten champion cards, the live win chance and the best next picks](docs/draft-room.jpg)
+![The draft room: ten champions drawn in pixels, with the live win chance between them](docs/draft-room.jpg)
 
-![The map: champions, turning points, and whether a fight was worth it](docs/map.jpg)
+![A matchup: K'Sante against Rumble in 948 professional games](docs/matchup.jpg)
 
-*The map picture uses a simulated game.*
+![The fight lab: champions on the map, the odds, and what would improve them](docs/fight-lab.jpg)
 
 ## Get started
 
@@ -28,7 +28,10 @@ You need Python 3.12 or newer. These commands are for PowerShell on Windows.
    league-analyst fetch 2025 2026
    league-analyst fetch-vision
    league-analyst train
+   league-analyst learn-fights
    ```
+
+   The last command collects 900 professional games from Leaguepedia (about 80 MB) at a gentle pace, so it takes around eight minutes.
 
    If Google Drive refuses the match data, the message tells you how to add it by hand.
 
@@ -37,6 +40,15 @@ You need Python 3.12 or newer. These commands are for PowerShell on Windows.
    ```powershell
    league-analyst app
    ```
+
+### Optional keys
+
+All of these are free, and git ignores the `data` folder they go in.
+
+| File | What it adds |
+|---|---|
+| `data/riot-key.txt` | The map, fights and turning points for your own replays, and Challenger games for matchups that professionals never played. |
+| `data/youtube-key.txt` | Finds videos that follow one player through a matchup. Without it, the app opens the right search and you paste the link. |
 
 ### Get the map and turning points for replays
 
@@ -51,20 +63,35 @@ Development keys last 24 hours. Reviewed games are saved, so they keep working a
 
 | | |
 |---|---|
-| **Draft room** | The win chance after every ban and pick, the best next moves, first pick for either side, and fearless series. |
-| **Replays** | Lists the replays on your computer, knows which player is you, and opens any `.rofl` file you drop on it. |
-| **Map** | Plays the game back with every champion, kill, tower and objective. |
-| **Turning points** | The moments that moved the win chance most, whether each fight was worth taking, and whether fights, objectives or farming won the game. |
-| **Players** | How everyone compares with professionals in their role, their costliest deaths, and what to work on first. |
-| **Tournament videos** | Reads the scoreboard, champions and minimap from a broadcast, and keeps everything in step with the video. |
+| **Draft room** | Plans a best of 1, 3 or 5 with fearless rules, saves every plan, and shows the win chance after every ban and pick. Press a champion for its lane plan: items, skill points, runes and what to change. |
+| **Online drafts** | Opens a room with a link for the other team, a clock for each turn, and spectators. |
+| **Games like yours** | Finds professional games with the most champions in common with your draft, from either side. |
+| **Matchups** | How a lane or a jungle duel goes in every professional game, when each side gets stronger, and games to watch that both sides won. Junglers get their clear, and the reasons behind each move. |
+| **Builds** | What Master players and above build, what changes against an opponent, what professionals bought lately, and what to buy with the gold you have right now. |
+| **Tier lists** | Ranked and professional champions, duos, and items. |
+| **Pro games** | 21,000 professional games. Open one to watch its official broadcast with every turning point marked and explained. |
+| **Fights** | The odds of every fight before it started, and what would have helped. In the fight lab, drag champions on the map to test your own. |
+| **My games** | Lists the replays on your computer, knows which player is you, compares everyone with professionals, and opens any `.rofl` file or tournament video. |
+
+Press Ctrl K to search for everything. A search like `vi xin` opens that matchup.
 
 Everything also works from the command line: `league-analyst draft`, `league-analyst review game.rofl`, and `league-analyst review vods\game.mp4 --teams "Gen.G" "Bilibili Gaming" --start 0:55:00 --end 1:35:00`. Blue side comes first.
 
 **No video at hand?** Make a demo match with `python -m tests.synthetic_vod vods/demo.webm` (after `pip install -e ".[dev]"`).
 
+### Draft against someone online
+
+Press **Draft online** in the draft room. For someone on your network, share the link it gives you. For anyone else, install Cloudflare's free tunnel first with `winget install Cloudflare.cloudflared`. Guests only ever reach the draft room, and nothing else on your computer.
+
 ### Was that fight worth it?
 
 The app takes the win chance before a fight, after it, and what it would have been if the fight had gone the other way. From these it works out how often the fight had to succeed to be a good idea. A team that is ahead has more to lose than to gain, so it needs better odds than an even fight gives.
+
+### Could we have won that fight?
+
+A model learned from thousands of fights in professional games, using only what was known before the first death. Four facts predicted the winner: who could arrive in time, with how much health, gold and levels, and whose half of the map it was. The app shows the odds, and works out what would have changed them: "wait 26 seconds for Vayne", "let Cho'Gath heal first", "take it closer to your base".
+
+Tight formations, carries standing behind, surrounding, ultimates and unspent gold were tested as well. None of them improved the predictions, so the app gives no advice on them. Positions are only recorded once a minute, which is too rarely to see a formation.
 
 ## How far to trust it
 
@@ -74,11 +101,18 @@ Measured on professional games from 2025 and 2026 that the models had never seen
 |---|---|---|
 | Who wins, before the game? | 66.3% of 3,376 games | about 53% |
 | Who wins, from the gold at minutes 10 to 25? | 76.9% of 15,028 moments | about 53% |
+| Who wins a fight, knowing where everyone is? | 68.3% of 1,052 fights | about 54% |
+| Who wins a fight, from gold and levels only? | 65.0% of 2,626 fights | about 54% |
 
 - **Who is playing matters far more than what they pick.** A finished draft moves the win chance by about 3 points on average, and by more than 8 in 1 draft out of 20.
 - **What counts in a draft is how champions are doing right now.** Pairs and lane matchups add a little. How well a player knows their champion adds nothing measurable at professional level.
 - **It learned from professional games.** In solo queue, leads are lost more often, so a real win chance is closer to even than the one shown.
 - **"Questionable" is not "wrong".** Nobody's voice chat, cooldowns or plans are in the data.
+- **"Master and above" is about the top 1% of players.** Builds against one opponent use every rank, because there would be too few games otherwise.
+- **A matchup's timings come from eight watched games.** A pattern is only stated when at least three quarters of them agree.
+- **Tier lists show what wins, not why.** Late items look better than they are, because teams that are ahead reach them more often.
+- **Broadcast times can be off by a few seconds.** Two buttons under the video correct it. A broadcast also chooses what to show, so a lane is not always on screen.
+- **LPL games have no map.** Riot doesn't share their data.
 - **On the replay map, positions are exact once a minute and at every kill.** In between, champions move in a straight line.
 - **In videos,** Barons only show up through the gold they bring, and champions newer than the detector (Locke, Yunara and Zaahen) are missing from the map.
 - **Past games know their own result.** Reviewing a game that is also in the match data makes its draft score slightly too sure.
@@ -97,6 +131,8 @@ Each broadcast puts its numbers in different places. Copy [layouts/worlds-2026.j
 
 - Match data by [Oracle's Elixir](https://oracleselixir.com), compiled by Tim Sevenhuysen.
 - Minimap detector by [boboyes](https://huggingface.co/boboyes/leagueoflegends-minimap-detection), CC BY-NC 4.0: non-commercial use only. It runs on [Ultralytics](https://github.com/ultralytics/ultralytics), which is AGPL-3.0. Both are optional and are not part of this repository.
+- Professional game data and broadcast links from [Leaguepedia](https://lol.fandom.com), under CC BY-SA 3.0. Broadcasts play in YouTube's own player and are never downloaded.
+- Ranked builds and tier lists from [OP.GG](https://op.gg).
 - Champion names, icons and art, and the map, from Riot's Data Dragon.
 
 LeagueAnalyst isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games and all associated properties are trademarks or registered trademarks of Riot Games, Inc.

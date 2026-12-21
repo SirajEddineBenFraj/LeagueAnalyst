@@ -1,7 +1,10 @@
 // Small helpers shared by every page.
 
+import { dither } from "./fx.js";
+
 export const SIDES = ["blue", "red"];
 export const ROLES = ["top", "jungle", "mid", "bot", "support"];
+export const INK = { blue: [122, 180, 255], red: [255, 116, 138], plain: [214, 219, 229] };
 
 /** Builds an element: h("a", { class: "x", onclick }, "text", child). Text is never read as HTML. */
 export function h(tag, props = {}, ...children) {
@@ -28,23 +31,36 @@ export function s(tag, props = {}, ...children) {
   return node;
 }
 
-export async function api(path, { method = "GET", json, body } = {}) {
-  const headers = { "x-league-analyst": "1" };
+export async function api(path, { method = "GET", json, body, root = "/api/", seat } = {}) {
+  const headers = { "x-league-analyst": "1", ...(seat && { "x-seat": seat }) };
   if (json) headers["content-type"] = "application/json";
-  const response = await fetch(`/api/${path}`, { method, headers, body: json ? JSON.stringify(json) : body });
+  const response = await fetch(`${root}${path}`, { method, headers, body: json ? JSON.stringify(json) : body });
   const answer = await response.json();
   if (!response.ok) throw new Error(answer.error ?? "Something went wrong");
   return answer;
 }
 
 export const percent = (share, digits = 0) => `${(share * 100).toFixed(digits)}%`;
-export const points = (share, digits = 1) => `${share >= 0 ? "+" : "−"}${Math.abs(share * 100).toFixed(digits)}`;
+export function points(share, digits = 1) {
+  const size = Math.abs(share * 100).toFixed(digits);
+  return Number(size) === 0 ? size : `${share > 0 ? "+" : "−"}${size}`;
+}
 export const mmss = (second) => `${Math.floor(second / 60)}:${String(Math.floor(second % 60)).padStart(2, "0")}`;
 export const thousands = (gold) => `${(gold / 1000).toFixed(1)}k`;
 export const title = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 
+export const send = (path, json, options = {}) => api(path, { method: "POST", json, ...options });
+
 let keys = {};
-export const learnChampions = (champions) => (keys = Object.fromEntries(champions.map((c) => [c.name, c.key])));
+let patch = "16.24.1";
+export function learnChampions(champions, version) {
+  keys = Object.fromEntries(champions.map((c) => [c.name, c.key]));
+  patch = version ?? patch;
+}
+const DRAGON = "https://ddragon.leagueoflegends.com/cdn";
+export const itemIcon = (id) => `${DRAGON}/${patch}/img/item/${id}.png`;
+export const runeList = () => (runeList.answer ??= fetch(`${DRAGON}/${patch}/data/en_US/runesReforged.json`).then((r) => r.json()).then((styles) =>
+  Object.fromEntries(styles.flatMap((style) => [style, ...style.slots.flatMap((slot) => slot.runes)]).map((rune) => [rune.id, { name: rune.name, icon: `${DRAGON}/img/${rune.icon}` }]))));
 export const iconOf = (champion) => `/icons/${keys[champion] ?? "None"}.png`;
 export const splashOf = (champion) =>
   `https://ddragon.leagueoflegends.com/cdn/img/champion/centered/${keys[champion] ?? "None"}_0.jpg`;
@@ -63,20 +79,51 @@ const GLYPHS = {
 export const roleIcon = (role) =>
   s("svg", { viewBox: "0 0 24 24", class: "role", role: "img", "aria-label": role }, s("path", { d: GLYPHS[role] }));
 
-/** Dots that shrink row by row, so a picture dissolves instead of ending. */
-function halftone() {
-  const cell = 8, rows = 14;
-  const dots = Array.from({ length: rows }, (_, row) => {
-    const radius = 5.6 * (1 - row / rows);
-    const shift = row % 2 ? cell / 2 : 0;
-    return [-cell / 2, cell / 2, cell * 1.5]
-      .map((x) => `<circle cx="${x + shift}" cy="${row * cell + cell / 2}" r="${radius.toFixed(2)}"/>`)
-      .join("");
-  }).join("");
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${cell}" height="${rows * cell}">${dots}</svg>`;
-  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+const WIDE = { width: 300, height: 126 };
+export const TALL = { width: 88, height: 132, focus: 0.04, zoom: 1.2 };
+
+/** Champion art as one-colour pixels. Its full colours are under it, for when it is picked or pointed at. */
+export function art(champion, tone = "plain", { shape = WIDE, ...props } = {}) {
+  const pixels = h("canvas", { class: "pixels", "aria-hidden": "true" });
+  const colour = h("div", { class: "colour" });
+  const source = splashOf(champion);
+  dither(pixels, source, INK[tone], shape).then(() => (colour.style.backgroundImage = `url("${source}")`));
+  return h("div", { class: "art", ...props }, pixels, colour);
 }
-document.documentElement.style.setProperty("--halftone", halftone());
+
+/** A row of choices where one is on. Calls back with the value of the one that was pressed. */
+export function choices(label, options, chosen, onPick) {
+  const bar = h("div", { class: "choices", role: "group", "aria-label": label });
+  const draw = (now) =>
+    bar.replaceChildren(
+      ...options.map(([value, text]) =>
+        h("button", { "aria-pressed": String(value === now), title: typeof text === "string" ? null : title(String(value)), onclick: () => { draw(value); onPick(value); } }, text),
+      ),
+    );
+  draw(chosen);
+  return bar;
+}
+
+/** A field that finds a champion by name. */
+export function championField(label, champions, value, onPick) {
+  const id = `list-${Math.random().toString(36).slice(2)}`;
+  const field = h("input", {
+    type: "search", list: id, value: value ?? "", placeholder: label, "aria-label": label,
+    onchange: () => {
+      const wanted = field.value.trim().toLowerCase();
+      const found = champions.find((c) => c.name.toLowerCase() === wanted) ?? champions.find((c) => wanted && c.name.toLowerCase().startsWith(wanted));
+      if (found) onPick((field.value = found.name));
+    },
+    onfocus: () => field.select(),
+  });
+  return h("span", { class: "champion-field" }, field, h("datalist", { id }, champions.map((c) => h("option", { value: c.name }))));
+}
+
+export const loading = (text) => h("p", { class: "waiting", role: "status" }, h("i"), text);
+export const store = {
+  get: (name, fallback) => JSON.parse(localStorage.getItem(`league-analyst-${name}`) ?? "null") ?? fallback,
+  set: (name, value) => localStorage.setItem(`league-analyst-${name}`, JSON.stringify(value)),
+};
 
 export function toast(message) {
   document.querySelector(".toast")?.remove();

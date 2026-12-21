@@ -70,13 +70,15 @@ class PlansApi:
 class RoomsApi:
     """Safe to show to other people: it knows rooms, and nothing else about this computer."""
 
-    def __init__(self, champions: Callable[[], set[str]]) -> None:
+    def __init__(self, champions: Callable[[], dict[str, str]]) -> None:
+        """`champions` gives every champion's name by its key."""
         self._champions = champions
         self._rooms: dict[str, Room] = {}
 
     @property
     def routes(self) -> list[Route]:
         return [
+            Route("/champions", answer(self.champions)),
             Route("/rooms/{room}", answer(self.watch)),
             Route("/rooms/{room}/{action}", answer(self.act), methods=["POST"]),
         ]
@@ -88,6 +90,10 @@ class RoomsApi:
         while len(self._rooms) > MOST_ROOMS:
             del self._rooms[next(iter(self._rooms))]
         return room
+
+    async def champions(self, request: Request) -> Json:
+        names = self._champions()
+        return {"champions": [{"key": key, "name": name} for key, name in names.items()]}
 
     async def watch(self, request: Request) -> Json:
         """Answers as soon as something changes after the version the page already has."""
@@ -112,7 +118,7 @@ class RoomsApi:
             room.finish_game(bool(body["firstTeamWon"]), now)
         elif action in ("hover", "lock"):
             champion = str(body["champion"])
-            if champion not in self._champions():
+            if champion not in self._champions().values():
                 raise ValueError(f"There is no champion called {champion[:30]}")
             if action == "hover":
                 room.hover(seat, champion)
@@ -192,17 +198,12 @@ class InvitesApi:
         async def page(request: Request) -> FileResponse:
             return FileResponse(PAGES / "room.html")
 
-        async def champions(request: Request) -> Json:
-            names = self._workspace.catalog().names
-            return {"champions": [{"key": key, "name": name} for key, name in names.items()]}
-
         return Starlette(
             routes=[
                 Route("/", page),
-                Route("/champions", answer(champions)),
                 *self._rooms.routes,
                 Mount("/icons", icons),
-                Mount("/web", StaticFiles(directory=PAGES)),
+                Mount("/", StaticFiles(directory=PAGES)),
             ]
         )
 
