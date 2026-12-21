@@ -129,7 +129,7 @@ def read_timeline(
             track.cs.append(state["minionsKilled"] + state["jungleMinionsKilled"])
             track.levels.append(state["level"])
             if "position" in state:
-                track.places[second] = _place(state["position"])
+                track.places[second] = place_on_map(state["position"])
     events = [
         event for frame in frames for raw in frame["events"] if (event := _event(raw, tracks))
     ]
@@ -181,7 +181,7 @@ def _event(raw: Json, tracks: dict[int, Track]) -> RawEvent | None:
         victim=victim,
         assists=tuple(raw.get("assistingParticipantIds") or ()),
         gold=gold,
-        place=_place(raw["position"]) if "position" in raw else None,
+        place=place_on_map(raw["position"]) if "position" in raw else None,
     )
 
 
@@ -256,7 +256,7 @@ def _finish(
     )
 
 
-def _place(position: Json) -> tuple[float, float]:
+def place_on_map(position: Json) -> tuple[float, float]:
     """Riot counts from the bottom left corner, and this project from the top left."""
     return position["x"] / MAP_WIDTH, 1 - position["y"] / MAP_HEIGHT
 

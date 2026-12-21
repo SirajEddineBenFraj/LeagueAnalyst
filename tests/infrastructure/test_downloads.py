@@ -70,6 +70,7 @@ def test_downloads_an_icon_for_every_champion(server: str, tmp_path: Path) -> No
     assert download_champion_icons(tmp_path, server) == 2
     assert {file.name for file in tmp_path.iterdir()} == {
         "champion.json",
+        "item.json",
         "Gnar.png",
         "MonkeyKing.png",
     }

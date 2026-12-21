@@ -11,14 +11,17 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
 
+from league_analyst.domain.vod import Pause, Vod, find_vod
+
 ADDRESS = "https://lol.fandom.com/api.php"
 AGENT = "LeagueAnalyst (local analysis tool)"
 TIMEOUT_SECONDS = 40
-SECONDS_BETWEEN_QUESTIONS = 1.5
+SECONDS_BETWEEN_QUESTIONS = 1.0
 MOST_ROWS = 500
 GAMES_PER_QUESTION = 40
 # The wiki allows few questions in a row, and says so. Waiting is part of using it.
@@ -138,16 +141,23 @@ class Leaguepedia:
         time.sleep(max(0.0, self._last_question + self._spacing - time.monotonic()))
         request = urllib.request.Request(
             f"{self._address}?{urlencode({'format': 'json', **question})}",
-            headers={"User-Agent": AGENT},
+            headers={"User-Agent": AGENT, "Accept-Encoding": "gzip"},
         )
         try:
             with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
-                return dict(json.load(response))
+                content = response.read()
+                if response.headers.get("Content-Encoding") == "gzip":
+                    content = gzip.decompress(content)
+                return dict(json.loads(content))
         except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as error:
             problem = "Leaguepedia didn't answer. Try again in a minute"
             raise LeaguepediaError(problem) from error
         finally:
             self._last_question = time.monotonic()
+
+
+def vod_from(links: Json, pauses: Sequence[Pause]) -> Vod | None:
+    return find_vod(links.get("VodPB"), links.get("VodGameStart"), links.get("Vod"), pauses)
 
 
 def _safe(text: str) -> str:

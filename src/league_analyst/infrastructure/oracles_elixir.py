@@ -13,7 +13,7 @@ import pandas as pd
 from league_analyst.domain.draft import Draft, Role, Side, TeamDraft
 from league_analyst.domain.match import Checkpoint, Match
 from league_analyst.domain.players import Benchmarks, Stat
-from league_analyst.domain.pro_games import ProGame
+from league_analyst.domain.pro_games import LaneLead, ProGame
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +37,7 @@ COLUMNS = [
     "champion",
     "result",
 ]
+LANE_COLUMNS = [f"{what}diffat{at}" for what in ("gold", "cs", "xp") for at in (10, 15)]
 BANS = [f"ban{number}" for number in range(1, 6)]
 REQUIRED = ("champion", "teamname", "result")
 
@@ -55,7 +56,7 @@ class OraclesElixirHistory:
 
     def pro_games(self) -> Iterator[ProGame]:
         """The same games as `matches`, with what a person looking for a game wants to see."""
-        details = ["league", "patch", "game", "gamelength", "teamkills", *BANS]
+        details = ["league", "patch", "game", "gamelength", "teamkills", *BANS, *LANE_COLUMNS]
         for file in self._files:
             for game_id, rows in self._games(file, {*COLUMNS, *details}):
                 try:
@@ -130,7 +131,20 @@ def _pro_game(match: Match, rows: Sequence[Row]) -> ProGame:
         winner=Side.BLUE if match.blue_won else Side.RED,
         seconds=int(first["gamelength"]),
         kills={side: int(row["teamkills"]) for side, row in teams.items()},
+        lanes=dict(_lane_leads(rows)),
     )
+
+
+def _lane_leads(rows: Sequence[Row]) -> Iterator[tuple[Role, LaneLead]]:
+    for row in rows:
+        if row["position"] == "team" or row["side"].lower() != Side.BLUE:
+            continue
+        numbers = [row.get(column, float("nan")) for column in LANE_COLUMNS]
+        if any(pd.isna(number) for number in numbers):
+            continue
+        gold, gold_later, cs, cs_later, xp, xp_later = (int(number) for number in numbers)
+        role = ROLES[row["position"]]
+        yield role, LaneLead((gold, gold_later), (cs, cs_later), (xp, xp_later))
 
 
 def _match(game_id: str, game: Sequence[Row]) -> Match:
