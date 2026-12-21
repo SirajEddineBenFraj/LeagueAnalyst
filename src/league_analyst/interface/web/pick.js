@@ -1,6 +1,6 @@
 // A box to choose champions or items from, with a search. Used wherever something has to be filled in.
 
-import { championIcon, h, itemIcon } from "./core.js";
+import { championIcon, h, itemIcon, named } from "./core.js";
 
 /**
  * `groups` are lists of { value, name, note, icon } under a heading. `onPick` gets the value, and
@@ -23,10 +23,15 @@ export function pickBox(heading, groups, onPick) {
     list,
   );
 
+  function choose(button, value) {
+    if (!onPick(value)) return box.close();
+    button.setAttribute("aria-pressed", "true");
+    field.select();
+  }
+
   function draw() {
-    const words = field.value.trim().toLowerCase();
     const shown = groups
-      .map((group) => ({ ...group, entries: group.entries.filter((entry) => entry.name.toLowerCase().includes(words)) }))
+      .map((group) => ({ ...group, entries: named(field.value, group.entries) }))
       .filter((group) => group.entries.length);
     list.replaceChildren(
       ...(shown.length
@@ -35,7 +40,7 @@ export function pickBox(heading, groups, onPick) {
               "section",
               {},
               h("h3", {}, group.heading),
-              h("div", {}, group.entries.map((entry) => h("button", { title: entry.note ? `${entry.name}, ${entry.note}` : entry.name, "aria-label": entry.name, onclick: () => onPick(entry.value) || box.close() }, entry.icon()))),
+              h("div", {}, group.entries.map((entry) => h("button", { title: entry.note ? `${entry.name}, ${entry.note}` : entry.name, "aria-label": entry.name, onclick: (event) => choose(event.currentTarget, entry.value) }, entry.icon()))),
             ),
           )
         : [h("p", { class: "soft" }, "Nothing with this name.")]),

@@ -97,3 +97,15 @@ def test_sides_swap_after_a_game() -> None:
     assert room.deadline is None
     room.finish_game(won_by_first_team=False, now=10)
     assert room.turn == (Action.BAN, Side.BLUE, 1)
+
+
+def test_red_can_pick_first() -> None:
+    room = ready_room()
+    room.pick_first(Side.RED, now=0)
+    assert room.turn == (Action.BAN, Side.RED, 1)
+    with pytest.raises(NotYourTurnError):
+        room.lock(0, "C1", now=1)
+    room.lock(1, "C1", now=1)
+    assert room.turn == (Action.BAN, Side.BLUE, 0)
+    with pytest.raises(ValueError, match="already started"):
+        room.pick_first(Side.BLUE, now=1)

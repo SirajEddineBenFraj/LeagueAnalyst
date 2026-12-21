@@ -57,7 +57,8 @@ class ReplayPlayer:
             if state and state.get("length", 0) > 0:
                 return
         raise LeagueClientError(
-            "League didn't open the replay. It only plays replays of the current patch"
+            "League didn't answer. It only plays replays of the current patch, and it needs "
+            "the line EnableReplayApi=1 under [General] in Config\\game.cfg in your League folder"
         )
 
     def _ask(self, what: str, change: dict[str, Any] | None = None) -> dict[str, Any] | None:

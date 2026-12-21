@@ -17,14 +17,14 @@ __all__ = ["client", "workspace"]
 
 @pytest.fixture
 def scouted(client: TestClient, workspace: Workspace) -> TestClient:
-    workspace.pro_library().save([played(n, won=n % 3 == 0) for n in range(12)])
+    workspace.pro_library().save([played(n, won=n % 3 == 0) for n in range(30)])
     return client
 
 
 def test_an_opponent_can_be_scouted(scouted: TestClient) -> None:
     answer = scouted.get("/api/scout/Us").json()
-    assert answer["scout"]["record"] == {"games": 12, "won": 4}
-    assert answer["latest"][0]["id"] == "G11"
+    assert answer["scout"]["record"] == {"games": 30, "won": 10}
+    assert answer["latest"][0]["id"] == "G29"
     assert "no games" in scouted.get("/api/scout/Nobody").json()["error"]
 
 
@@ -32,7 +32,7 @@ def test_warns_about_champions_they_beat(scouted: TestClient) -> None:
     pools = {"pools": {"top": ["T-top", "Gnar"]}}
     beaten = scouted.post("/api/scout/Them/risks", json={"pools": {"top": ["Gnar"]}}, headers=OWN)
     (risk,) = beaten.json()["risks"]
-    assert (risk["mine"], risk["theirs"], risk["record"]["won"]) == ("Gnar", "T-top", 4)
+    assert (risk["mine"], risk["theirs"], risk["record"]["won"]) == ("Gnar", "T-top", 10)
     assert scouted.post("/api/scout/Us/risks", json=pools, headers=OWN).json()["risks"] == []
 
 

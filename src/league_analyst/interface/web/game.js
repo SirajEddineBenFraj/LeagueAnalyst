@@ -1,11 +1,12 @@
 // A reviewed game: its header, and tabs for the map, players, draft and decisions.
 
 import { banner, finishedBoard, row } from "./board.js";
-import { championIcon, h, mmss, percent, points, roleIcon, SIDES } from "./core.js";
+import { championIcon, h, mmss, percent, points, roleIcon, send, SIDES, toast } from "./core.js";
 import { fightsView } from "./fight.js";
 import { reveal } from "./fx.js";
 import { mapView, screenView } from "./mapview.js";
 import { findingView } from "./moments.js";
+import { finished } from "./pro.js";
 
 const STATS = {
   cs: ["CS a minute", 1],
@@ -34,18 +35,35 @@ export function gamePage(page, game, name, state) {
   };
   const body = h("div", { class: "view" });
   const tabs = h("div", { class: "choices", role: "tablist" });
-  let stop = () => {};
+  let stop = () => {}, clockNow = () => 0;
 
   function open(key, clock) {
     stop();
     for (const tab of tabs.children) tab.setAttribute("aria-selected", String(tab.dataset.view === key));
     const view = views[key][1]();
     stop = view.stop ?? (() => {});
+    clockNow = view.clock ?? clockNow;
     body.replaceChildren(view.node);
     reveal(body, { duration: 240 });
     if (clock !== undefined) view.seek(clock);
   }
   const jump = (clock) => open("map", clock);
+
+  /** League plays the replay with the camera on you, which shows more than any recording. */
+  async function watchInLeague(event) {
+    const button = event.currentTarget;
+    button.disabled = true;
+    button.textContent = "Opening League…";
+    const me = game.players.find((player) => player.result.champion === mine)?.result.name;
+    try {
+      const { job } = await send(`league/${encodeURIComponent(name)}`, { second: Math.max(0, clockNow() - 10), player: me });
+      await finished(job);
+    } catch (error) {
+      toast(error.message);
+    }
+    button.disabled = false;
+    button.textContent = "Watch in League";
+  }
 
   tabs.append(
     ...Object.entries(views).map(([key, [label]]) =>
@@ -63,6 +81,7 @@ export function gamePage(page, game, name, state) {
         h("h2", {}, teams.blue, h("b", {}, h("span", { class: "blue-ink" }, kills[0]), " : ", h("span", { class: "red-ink" }, kills[1])), teams.red),
         h("p", {}, facts.join(", ")),
         tabs,
+        state.replays.some((replay) => replay.game === name) && h("button", { title: "Plays this replay in League, from this moment and with the camera on you", onclick: watchInLeague }, "Watch in League"),
       ),
       game.note && h("p", { class: "hint" }, game.note),
       body,

@@ -6,7 +6,7 @@ import pytest
 from league_analyst.domain.draft import Draft, Role, Side, TeamDraft
 from league_analyst.domain.prep import Play, Prep, Slide
 from league_analyst.domain.pro_games import LaneLead, ProGame
-from league_analyst.domain.scouting import TeamScout, Tone, matchup_table, scout
+from league_analyst.domain.scouting import TeamScout, Tone, find_risks, matchup_table, scout
 from tests.builders import START
 from tests.domain.test_pro_games import game
 
@@ -107,3 +107,12 @@ def test_preps_and_plays_are_checked() -> None:
     with pytest.raises(ValueError, match="steps"):
         Play("Dragon", slides=())
     assert Play("Dragon", (Slide(),)).slides[0].marks == ()
+
+
+def test_warns_only_about_matchups_that_are_clearly_lost() -> None:
+    games = [played(n, won=n % 3 == 0) for n in range(30)]
+    them = scout("Them", games)
+    assert them is not None
+    (risk,) = find_risks(them, {Role.TOP: ["Gnar", "Jax"]}, matchup_table(games))
+    assert (risk.mine, risk.theirs, risk.played, risk.record.won) == ("Gnar", "T-top", 30, 10)
+    assert find_risks(them, {Role.TOP: ["Gnar"]}, matchup_table(games[:9])) == []

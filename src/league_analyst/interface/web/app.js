@@ -4,14 +4,23 @@ import { championPage } from "./champion.js";
 import { api, h, learnChampions, loading, percent, toast } from "./core.js";
 import { draftPage } from "./draft.js";
 import { gamePage } from "./game.js";
+import { homePage } from "./home.js";
 import { labPage } from "./lab.js";
 import { matchupPage } from "./matchup.js";
 import { openPalette } from "./palette.js";
+import { playbookPage } from "./playbook.js";
+import { prepPage } from "./prep.js";
+import { activeId, loadPreps, whenText } from "./preps.js";
 import { proPage } from "./pro.js";
 import { replaysPage } from "./replays.js";
+import { teamPage } from "./team.js";
 import { tiersPage } from "./tiers.js";
 
 const PAGES = {
+  home: homePage,
+  prep: prepPage,
+  team: teamPage,
+  playbook: playbookPage,
   draft: draftPage,
   matchup: matchupPage,
   champion: championPage,
@@ -39,7 +48,7 @@ async function show() {
   leave = () => {};
   const mine = ++visit;
   const [, name = "", ...rest] = location.hash.split("/").map(decodeURIComponent);
-  const known = name === "game" || name in PAGES ? name : "draft";
+  const known = name === "game" || name in PAGES ? name : "home";
   for (const link of document.querySelectorAll(".link")) {
     const from = known !== "game" ? known : state?.replays.some((replay) => replay.game === rest[0]) ? "replays" : "pro";
     const on = link.dataset.page === from;
@@ -61,6 +70,20 @@ async function show() {
     page.replaceChildren(h("div", { class: "empty" }, h("h1", {}, "This page can't be shown"), h("p", {}, error.message)));
   }
 }
+
+/** The opponent you are preparing for stays one press away on every page. */
+async function showOpponent() {
+  const { preps } = await loadPreps();
+  const prep = preps[activeId()];
+  const link = document.getElementById("opponent");
+  link.hidden = !prep;
+  if (!prep) return;
+  link.href = `#/prep/${activeId()}`;
+  link.dataset.short = prep.opponent.slice(0, 3);
+  link.replaceChildren(h("small", {}, whenText(prep.day)), h("strong", {}, prep.opponent));
+}
+addEventListener("prepchange", showOpponent);
+showOpponent();
 
 document.getElementById("find-all").onclick = () => state && openPalette(state);
 addEventListener("keydown", (event) => {

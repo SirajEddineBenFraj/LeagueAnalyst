@@ -1,6 +1,5 @@
 """The part of the app that prepares for an opponent."""
 
-from dataclasses import asdict
 from typing import Any
 
 from pydantic import TypeAdapter
@@ -11,14 +10,12 @@ from starlette.routing import Route
 from league_analyst.application.scout_jungler import JunglerScout
 from league_analyst.domain.draft import Role
 from league_analyst.domain.pro_games import ProGame
-from league_analyst.domain.scouting import Record, TeamScout, matchup_table, scout
+from league_analyst.domain.scouting import Record, Risk, TeamScout, find_risks, matchup_table, scout
 from league_analyst.interface.answers import answer
 from league_analyst.interface.jobs import Jobs
 from league_analyst.interface.pro_api import summary
 from league_analyst.interface.workspace import Workspace
 
-FEWEST_MEETINGS = 8
-CLEARLY_WORSE = 0.45
 LATEST_GAMES = 12
 
 type Json = dict[str, Any]
@@ -63,23 +60,8 @@ class ScoutApi:
         body = await request.json()
         found = await run_in_threadpool(self._scout, request.path_params["team"])
         table = await run_in_threadpool(self._table)
-        risks = []
-        for player in found.players:
-            for mine in body["pools"].get(player.role, []):
-                for pick in player.pool:
-                    record = table.get((player.role, str(mine), pick.champion))
-                    if record and record.games >= FEWEST_MEETINGS and record.rate <= CLEARLY_WORSE:
-                        risks.append(
-                            {
-                                "role": player.role,
-                                "mine": mine,
-                                "theirs": pick.champion,
-                                "player": player.name,
-                                "played": pick.games,
-                                "record": asdict(record),
-                            }
-                        )
-        risks.sort(key=lambda risk: -risk["played"])
+        pools = {Role(role): [str(name) for name in names] for role, names in body["pools"].items()}
+        risks = TypeAdapter(list[Risk]).dump_python(find_risks(found, pools, table), mode="json")
         return {"risks": risks}
 
     def _scout(self, team: str) -> TeamScout:

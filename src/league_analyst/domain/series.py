@@ -18,6 +18,8 @@ class SeriesGame:
     champions: tuple[str, ...] = ()
     """Bans and picks so far, in draft order."""
     first_team_side: Side = Side.BLUE
+    first_pick: Side = Side.BLUE
+    """Since 2026, teams choose between a side and the first pick, so red often picks first."""
     won_by_first_team: bool | None = None
     note: str = ""
 
@@ -73,6 +75,12 @@ class Series:
         if game.is_drafted:
             raise ValueError("This draft is finished")
         return replace(self, games=(*before, replace(game, champions=(*game.champions, champion))))
+
+    def with_first_pick(self, side: Side) -> "Series":
+        *before, game = self.games
+        if game.champions:
+            raise ValueError("The draft has already started")
+        return replace(self, games=(*before, replace(game, first_pick=side)))
 
     def with_result(self, won_by_first_team: bool) -> "Series":
         """Ends the last game, and starts the next one with the sides swapped."""

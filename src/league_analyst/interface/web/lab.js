@@ -142,7 +142,7 @@ export function labPage(page, state) {
     const game = series?.games[number];
     if (!game || game.champions.length < 20) return toast("Finish a draft in the draft room first");
     const [blue, red] = game.first_team_side === "blue" ? series.teams : [...series.teams].reverse();
-    const view = await send("draft", { champions: game.champions, unavailable: [], teams: { blue: { name: blue.name, players: {} }, red: { name: red.name, players: {} } }, firstPick: "blue" });
+    const view = await send("draft", { champions: game.champions, unavailable: [], teams: { blue: { name: blue.name, players: {} }, red: { name: red.name, players: {} } }, firstPick: game.first_pick ?? "blue" });
     for (const f of setup.fighters) f.champion = view.draft[f.side].picks[f.role] ?? f.champion;
     build();
     usual();

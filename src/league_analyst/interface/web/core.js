@@ -107,6 +107,13 @@ export function choices(label, options, chosen, onPick) {
   return bar;
 }
 
+/** Everything with these letters in its name. "vi" finds Vi before Viego, and Viego before Anivia. */
+export function named(words, list) {
+  const wanted = words.trim().toLowerCase();
+  const rank = ({ name }) => (name.toLowerCase() === wanted ? 0 : name.toLowerCase().startsWith(wanted) ? 1 : 2);
+  return wanted ? list.filter(({ name }) => name.toLowerCase().includes(wanted)).sort((a, b) => rank(a) - rank(b)) : list;
+}
+
 /** A field that finds a champion by name. */
 export function championField(label, champions, value, onPick) {
   const id = `list-${Math.random().toString(36).slice(2)}`;

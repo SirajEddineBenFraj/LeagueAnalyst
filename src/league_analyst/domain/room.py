@@ -39,13 +39,17 @@ class Room:
         game = self.series.games[-1]
         if game.is_drafted or self.series.is_over:
             return None
-        action, side = draft_order(Side.BLUE)[len(game.champions)]
+        action, side = draft_order(game.first_pick)[len(game.champions)]
         return action, side, 0 if side is game.first_team_side else 1
 
     def join(self, seat: int, now: float) -> None:
         if seat in self.joined:
             return
         self.joined.add(seat)
+        self._changed(now)
+
+    def pick_first(self, side: Side, now: float) -> None:
+        self.series = self.series.with_first_pick(side)
         self._changed(now)
 
     def hover(self, seat: int, champion: str) -> None:

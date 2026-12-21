@@ -290,6 +290,36 @@ def _targets(players: Iterable[PlayerScout]) -> tuple[Target, ...]:
     return tuple(sorted(found, key=worth, reverse=True)[:MOST_TARGETS])
 
 
+@dataclass(frozen=True)
+class Risk:
+    """One of my champions into one they play, which has clearly beaten it in professional games."""
+
+    role: Role
+    mine: str
+    theirs: str
+    player: str
+    played: int
+    record: Record
+
+
+def find_risks(
+    found: TeamScout,
+    pools: Mapping[Role, Sequence[str]],
+    table: Mapping[tuple[Role, str, str], Record],
+) -> list[Risk]:
+    """The champions they play most come first."""
+    risks = [
+        Risk(player.role, mine, pick.champion, player.name, pick.games, record)
+        for player in found.players
+        for mine in pools.get(player.role, ())
+        for pick in player.pool
+        if (record := table.get((player.role, mine, pick.champion)))
+        and record.games >= FEWEST_GAMES
+        and record.rate < 0.5 - _error(record.games)
+    ]
+    return sorted(risks, key=lambda risk: -risk.played)
+
+
 def matchup_table(games: Iterable[ProGame]) -> dict[tuple[Role, str, str], Record]:
     """Every lane matchup, from the point of view of the champion named first."""
     results: Counter[tuple[Role, str, str]] = Counter()
