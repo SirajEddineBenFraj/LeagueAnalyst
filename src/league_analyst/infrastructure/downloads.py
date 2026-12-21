@@ -1,14 +1,23 @@
 """Fetches the public files the project needs. Nothing here runs unless you ask for it."""
 
 import hashlib
+import json
 import re
 import shutil
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import urlencode
 
 ORACLES_ELIXIR_FOLDER = "1gLSw0RLjBbtaNy0dgnGQDAZOHIgCe-HH"
 ORACLES_ELIXIR_PAGE = f"https://drive.google.com/drive/folders/{ORACLES_ELIXIR_FOLDER}"
+DATA_DRAGON = "https://ddragon.leagueoflegends.com"
+# Pinned to one version and checked by fingerprint, because model files can contain code.
+MINIMAP_DETECTOR = (
+    "https://huggingface.co/boboyes/leagueoflegends-minimap-detection/resolve/"
+    "5c98bdcfa1961a3bb1be57591e7d20d6eb0ac531/yolo11s-minimap.pt"
+)
+MINIMAP_DETECTOR_SHA256 = "a279e0986b34a453e84974af30d6d954e92ecd3236025073278357c75aef5993"
 TIMEOUT_SECONDS = 60
 
 
@@ -58,3 +67,29 @@ def find_match_file(listing: str, year: int) -> str:
         if name.startswith(f"{year}_"):
             return str(file_id)
     raise DownloadError(f"Oracle's Elixir has no match data for {year}")
+
+
+def download_champion_icons(folder: Path, source: str = DATA_DRAGON) -> int:
+    """Riot's official icons and names, for the current patch."""
+    with urllib.request.urlopen(f"{source}/api/versions.json", timeout=TIMEOUT_SECONDS) as reply:
+        version = json.load(reply)[0]
+    listing = folder / "champion.json"
+    download(f"{source}/cdn/{version}/data/en_US/champion.json", listing)
+    champions = json.loads(listing.read_text(encoding="utf-8"))["data"]
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        jobs = [
+            pool.submit(
+                download,
+                f"{source}/cdn/{version}/img/champion/{key}.png",
+                folder / f"{key}.png",
+            )
+            for key in champions
+        ]
+        for job in jobs:
+            job.result()
+    return len(jobs)
+
+
+def download_minimap_detector(target: Path) -> None:
+    """A YOLO model by boboyes, licensed CC BY-NC 4.0: free for non-commercial use, with credit."""
+    download(MINIMAP_DETECTOR, target, MINIMAP_DETECTOR_SHA256)

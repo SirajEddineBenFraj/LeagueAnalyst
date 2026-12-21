@@ -18,6 +18,14 @@ class Workspace:
         return self.root / "data" / "raw"
 
     @property
+    def champions(self) -> Path:
+        return self.root / "data" / "champions"
+
+    @property
+    def minimap_detector(self) -> Path:
+        return self.root / "data" / "models" / "yolo11s-minimap.pt"
+
+    @property
     def draft_knowledge(self) -> JsonStore[DraftKnowledge]:
         return JsonStore(DraftKnowledge, self.root / "data" / "models" / "draft.json")
 

@@ -6,13 +6,22 @@ from threading import Thread
 
 import pytest
 
-from league_analyst.infrastructure.downloads import DownloadError, download, find_match_file
+from league_analyst.infrastructure.downloads import (
+    DownloadError,
+    download,
+    download_champion_icons,
+    find_match_file,
+)
 
 CONTENT = b"gameid,date\n"
 LISTING = """
 <div class="flip-entry" id="entry-abc-1"><div class="flip-entry-title">2025_LoL.csv</div></div>
 <div class="flip-entry" id="entry-def_2"><div class="flip-entry-title">2026_LoL.csv</div></div>
 """
+PAGES = {
+    "/api/versions.json": b'["16.24.1", "16.23.1"]',
+    "/cdn/16.24.1/data/en_US/champion.json": b'{"data": {"Gnar": {}, "MonkeyKing": {}}}',
+}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -20,7 +29,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "text/html" if self.path == "/page" else "text/csv")
         self.end_headers()
-        self.wfile.write(CONTENT)
+        self.wfile.write(PAGES.get(self.path, CONTENT))
 
     def log_message(self, format: str, *args: object) -> None:
         pass
@@ -55,3 +64,12 @@ def test_finds_the_file_of_a_year() -> None:
     assert find_match_file(LISTING, 2026) == "def_2"
     with pytest.raises(DownloadError, match="no match data for 2030"):
         find_match_file(LISTING, 2030)
+
+
+def test_downloads_an_icon_for_every_champion(server: str, tmp_path: Path) -> None:
+    assert download_champion_icons(tmp_path, server) == 2
+    assert {file.name for file in tmp_path.iterdir()} == {
+        "champion.json",
+        "Gnar.png",
+        "MonkeyKing.png",
+    }
