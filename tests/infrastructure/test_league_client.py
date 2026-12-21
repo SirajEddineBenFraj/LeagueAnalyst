@@ -7,7 +7,11 @@ from typing import Any
 
 import pytest
 
-from league_analyst.infrastructure.league_client import LeagueClientError, ReplayPlayer
+from league_analyst.infrastructure.league_client import (
+    LeagueClientError,
+    ReplayPlayer,
+    installed_patch,
+)
 
 asked: list[tuple[str, dict[str, Any]]] = []
 is_open = threading.Event()
@@ -63,5 +67,27 @@ def test_opens_a_replay_and_follows_one_player(league: str) -> None:
 
 def test_explains_a_replay_that_does_not_open(league: str) -> None:
     player = ReplayPlayer(league, lambda path: None, patience=0)
-    with pytest.raises(LeagueClientError, match="current patch"):
+    with pytest.raises(LeagueClientError, match="EnableReplayApi=1"):
         player.watch(Path("old.rofl"), 0, None)
+
+
+def test_knows_which_patch_is_installed(tmp_path: Path) -> None:
+    game = tmp_path / "League of Legends" / "Game"
+    game.mkdir(parents=True)
+    settings = tmp_path / "settings.yaml"
+    assert installed_patch(settings) is None
+    folder = str(game.parent).replace("\\", "\\\\")
+    settings.write_text(f'locale: "en"\nproduct_install_full_path: "{folder}"\n', "utf-8")
+    assert installed_patch(settings) is None
+    version = {"version": "16.24.8469498+branch.releases-16-24"}
+    (game / "code-metadata.json").write_text(json.dumps(version), "utf-8")
+    assert installed_patch(settings) == "16.24"
+
+
+def test_a_refusal_by_windows_says_what_to_do(monkeypatch: pytest.MonkeyPatch) -> None:
+    def refuse(path: Path) -> None:
+        raise PermissionError(5, "Access is denied")
+
+    monkeypatch.setattr("os.startfile", refuse, raising=False)
+    with pytest.raises(LeagueClientError, match="Start League from the Riot Client"):
+        ReplayPlayer("http://127.0.0.1:1/replay", patience=0).watch(Path("a.rofl"), 0, None)

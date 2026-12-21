@@ -18,7 +18,9 @@ const STATS = {
 const WEAK = 0.25;
 
 export function gamePage(page, game, name, state) {
-  const mine = state.replays.find((replay) => replay.game === name)?.me?.champion;
+  const own = state.replays.find((replay) => replay.game === name);
+  const mine = own?.me?.champion;
+  const expired = own?.patch && state.leaguePatch && own.patch !== state.leaguePatch;
   const teams = { blue: game.draft.blue.team, red: game.draft.red.team };
   const hasMap = game.timeline.length > 1;
   const last = game.timeline.at(-1);
@@ -81,7 +83,8 @@ export function gamePage(page, game, name, state) {
         h("h2", {}, teams.blue, h("b", {}, h("span", { class: "blue-ink" }, kills[0]), " : ", h("span", { class: "red-ink" }, kills[1])), teams.red),
         h("p", {}, facts.join(", ")),
         tabs,
-        state.replays.some((replay) => replay.game === name) && h("button", { title: "Plays this replay in League, from this moment and with the camera on you", onclick: watchInLeague }, "Watch in League"),
+        expired && h("small", {}, `From patch ${own.patch}. League only plays replays of its own patch, ${state.leaguePatch}`),
+        own && !expired && h("button", { title: "Plays this replay in League, from this moment and with the camera on you", onclick: watchInLeague }, "Watch in League"),
       ),
       game.note && h("p", { class: "hint" }, game.note),
       body,

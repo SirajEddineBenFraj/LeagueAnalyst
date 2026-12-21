@@ -75,6 +75,7 @@ def test_only_my_own_replays_open_in_league(
 ) -> None:
     player = Mock()
     monkeypatch.setattr("league_analyst.interface.web.ReplayPlayer", lambda: player)
+    monkeypatch.setattr("league_analyst.interface.web.installed_patch", lambda: "16.19")
     asked = {"second": 120, "player": "Me"}
     sent = client.post("/api/league/EUW1-1234567890", json=asked, headers=OWN).json()
     for _ in range(100):
@@ -85,6 +86,19 @@ def test_only_my_own_replays_open_in_league(
     assert (path.name, second, name) == ("EUW1-1234567890.rofl", 120, "Me")
     refused = client.post("/api/league/..%5Csecret", json=asked, headers=OWN).json()
     assert "not in your replay folder" in refused["error"]
+
+
+def test_a_replay_of_another_patch_is_refused_at_once(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    player = Mock()
+    monkeypatch.setattr("league_analyst.interface.web.ReplayPlayer", lambda: player)
+    monkeypatch.setattr("league_analyst.interface.web.installed_patch", lambda: "16.24")
+    refused = client.post("/api/league/EUW1-1234567890", json={}, headers=OWN).json()
+    assert "from patch 16.19, and League only plays 16.24" in refused["error"]
+    player.watch.assert_not_called()
+    state = client.get("/api/state").json()
+    assert (state["leaguePatch"], state["replays"][0]["patch"]) == ("16.24", "16.19")
 
 
 def test_a_team_without_pro_games_is_scouted_by_riot_id(
