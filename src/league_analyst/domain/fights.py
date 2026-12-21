@@ -9,7 +9,8 @@ from league_analyst.domain.minimap import Position, describe_place
 from league_analyst.domain.timeline import Snapshot
 
 LONGEST_GAP_SECONDS = 15
-FIGHT_RADIUS = 0.12
+# About 2,200 units, a little more than the range of the longest basic abilities.
+FIGHT_RADIUS = 0.15
 TEAM_SIZE = 5
 
 

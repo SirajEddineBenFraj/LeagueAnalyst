@@ -130,6 +130,7 @@ def test_a_lead_that_slips_away_is_found_once() -> None:
 def test_a_trade_is_credited_to_the_team_that_answered() -> None:
     found = review(TradeRule(), play({100: ({}, {"dragons": 1}), 130: ({"towers": 1}, {})}))
     assert found[BLUE].title == "Traded 1 dragon for 1 tower"
+    assert RED not in found
     assert review(TradeRule(), play({100: ({}, {"dragons": 1}), 200: ({"towers": 1}, {})})) == {}
 
 

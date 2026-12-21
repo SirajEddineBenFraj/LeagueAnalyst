@@ -145,7 +145,7 @@ def _describe_draft(report: DraftReport) -> str:
     verdict = "Even draft" if winner is None else f"{report.side(winner).team} win the draft"
     lines = [
         f"{verdict}: {abs(report.blue_draft_edge):.1%} win probability "
-        f"({report.confidence} confidence)",
+        f"({report.evidence} evidence)",
         f"{report.blue.team} win {report.blue_win_probability:.0%} including team strength",
     ]
     for side in Side:

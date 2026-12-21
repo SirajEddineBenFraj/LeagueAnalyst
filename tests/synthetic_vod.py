@@ -4,6 +4,8 @@ Run `python -m tests.synthetic_vod vods/demo.mp4` for a longer demo with real ch
 """
 
 import json
+import random
+import sys
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -19,6 +21,8 @@ from league_analyst.infrastructure.layout import Box, BroadcastLayout, Frame, re
 
 LAYOUT = JsonStore(BroadcastLayout, Path(__file__).parents[1] / "layouts" / "worlds-2026.json")
 DRAGON_COLOUR = (120, 200, 90)
+# Browsers cannot play mp4v, so the demo is a webm.
+CODECS = {".mp4": cv2.VideoWriter.fourcc(*"mp4v"), ".webm": cv2.VideoWriter.fourcc(*"VP80")}
 
 
 @dataclass(frozen=True)
@@ -113,7 +117,95 @@ class BroadcastPainter:
 def write_video(path: Path, frames: Iterator[Frame]) -> None:
     """One frame per second, at 1280x720 to stay small."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    writer = cv2.VideoWriter(str(path), cv2.VideoWriter.fourcc(*"mp4v"), 1, (1280, 720))
+    writer = cv2.VideoWriter(str(path), CODECS[path.suffix], 1, (1280, 720))
     for frame in frames:
         writer.write(cv2.resize(frame, (1280, 720), interpolation=cv2.INTER_AREA))
     writer.release()
+
+
+FINAL = {
+    Side.BLUE: dict(zip(Role, ("Vayne", "Cho'Gath", "Orianna", "Ezreal", "Karma"), strict=True)),
+    Side.RED: dict(zip(Role, ("Gnar", "Naafiri", "Cassiopeia", "Ziggs", "Camille"), strict=True)),
+}
+LANES = {
+    Side.BLUE: ((0.10, 0.20), (0.25, 0.55), (0.46, 0.54), (0.82, 0.92), (0.75, 0.93)),
+    Side.RED: ((0.17, 0.10), (0.75, 0.42), (0.54, 0.46), (0.92, 0.84), (0.93, 0.74)),
+}
+
+
+@dataclass(frozen=True)
+class Scene:
+    """Something that happens in the demo. Pairs are blue, then red."""
+
+    clock: int
+    place: tuple[float, float]
+    present: tuple[int, int]
+    kills: tuple[int, int] = (0, 0)
+    towers: tuple[int, int] = (0, 0)
+    dragons: tuple[int, int] = (0, 0)
+    replay: bool = False
+
+
+DRAGON, BARON, MID = (0.69, 0.70), (0.33, 0.28), (0.50, 0.50)
+STORY = (
+    Scene(242, (0.17, 0.12), (1, 2), kills=(0, 1), replay=True),
+    Scene(430, DRAGON, (4, 2), dragons=(1, 0)),
+    Scene(460, (0.12, 0.12), (1, 3), towers=(0, 1)),
+    Scene(760, DRAGON, (4, 4), kills=(3, 1), replay=True),
+    Scene(810, MID, (4, 2), towers=(1, 0)),
+    Scene(1080, DRAGON, (5, 5), kills=(2, 0), dragons=(1, 0), replay=True),
+    Scene(1130, (0.90, 0.60), (3, 1), towers=(2, 0)),
+    Scene(1385, BARON, (2, 5), kills=(0, 2), replay=True),
+    Scene(1450, (0.35, 0.60), (2, 5), towers=(0, 3)),
+    Scene(1580, DRAGON, (3, 5), kills=(1, 4), dragons=(0, 1), replay=True),
+    Scene(1660, (0.25, 0.72), (1, 5), towers=(0, 3)),
+    Scene(1850, (0.18, 0.80), (5, 5), kills=(1, 5), towers=(0, 2)),
+)
+KILL_GOLD, TOWER_GOLD, INCOME_PER_MINUTE = 420, 650, 1700
+
+
+def demo_game(seed: int = 7) -> Iterator[Moment]:
+    """Forty seconds of draft, then a 32 minute game that blue leads and then loses."""
+    rng = random.Random(seed)
+    yield from [Moment(None)] * 40
+    gold = [2500.0, 2500.0]
+    kills, towers, dragons = [0, 0], [0, 0], [0, 0]
+    for clock in range(32 * 60):
+        for team in range(2):
+            gold[team] += max(0.0, rng.gauss(INCOME_PER_MINUTE / 60, 12)) if clock > 65 else 0
+        scene = next((s for s in STORY if 0 <= s.clock - clock <= 12 or s.clock == clock - 4), None)
+        for story in STORY:
+            if clock != story.clock:
+                continue
+            for team in range(2):
+                kills[team] += story.kills[team]
+                towers[team] += story.towers[team]
+                dragons[team] += story.dragons[team]
+                gold[team] += story.kills[team] * KILL_GOLD + story.towers[team] * TOWER_GOLD
+        moment = Moment(
+            clock,
+            (int(gold[0]), int(gold[1])),
+            (kills[0], kills[1]),
+            (towers[0], towers[1]),
+            (dragons[0], dragons[1]),
+            tuple(_spots(scene, rng)),
+        )
+        yield moment
+        if any(story.replay and clock == story.clock + 20 for story in STORY):
+            yield from [Moment(None)] * 12
+
+
+def _spots(scene: Scene | None, rng: random.Random) -> Iterator[tuple[str, Side, float, float]]:
+    for team, side in enumerate(Side):
+        for number, champion in enumerate(FINAL[side].values()):
+            x, y = LANES[side][number]
+            if scene and number >= len(Role) - scene.present[team]:
+                angle = 2 * np.pi * (number + 5 * team) / 10
+                x = scene.place[0] + 0.07 * float(np.cos(angle))
+                y = scene.place[1] + 0.07 * float(np.sin(angle))
+            yield champion, side, x + rng.uniform(-0.01, 0.01), y + rng.uniform(-0.01, 0.01)
+
+
+if __name__ == "__main__":
+    painter = BroadcastPainter(ChampionCatalog.load(Path("data/champions")), FINAL)
+    write_video(Path(sys.argv[1]), (painter.paint(moment) for moment in demo_game()))

@@ -216,11 +216,10 @@ class TradeRule:
             for event in game.events:
                 if event.kind not in OBJECTIVES or event.side is side or event.clock <= busy_until:
                     continue
-                start, end = event.clock - self.window_seconds, event.clock + self.window_seconds
-                answer = game.objectives(side, max(start, busy_until + 1), end)
+                answer = game.objectives(side, event.clock, event.clock + self.window_seconds)
                 if not answer:
                     continue
-                busy_until = max(event.clock, *(taken.clock for taken in answer))
+                busy_until = answer[-1].clock
                 yield game.finding(
                     side,
                     Verdict.GOOD,

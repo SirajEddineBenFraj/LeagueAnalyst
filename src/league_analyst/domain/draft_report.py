@@ -10,12 +10,15 @@ from league_analyst.domain.draft_history import DraftHistory, Edge
 from league_analyst.domain.logistic import LogisticModel
 
 EVEN_DRAFT = 0.01
+EVEN_MATCHUP = 0.005
 
 
-class Confidence(StrEnum):
-    LOW = "low"
-    MEDIUM = "medium"
-    HIGH = "high"
+class Evidence(StrEnum):
+    """How many past games stand behind a report. Plenty of them still don't make it certain."""
+
+    THIN = "thin"
+    FAIR = "fair"
+    SOLID = "solid"
 
 
 @dataclass(frozen=True)
@@ -40,6 +43,12 @@ class MatchupScore:
     red: str
     edge: Edge
 
+    @property
+    def favours(self) -> Side | None:
+        if abs(self.edge.value) < EVEN_MATCHUP:
+            return None
+        return Side.BLUE if self.edge.value > 0 else Side.RED
+
 
 @dataclass(frozen=True)
 class TeamDraftScore:
@@ -57,7 +66,7 @@ class DraftReport:
     blue_win_probability: float
     blue_draft_edge: float
     """Win probability the champions add for blue, on top of team strength and side."""
-    confidence: Confidence
+    evidence: Evidence
 
     @property
     def draft_winner(self) -> Side | None:
@@ -87,7 +96,7 @@ def evaluate_draft(draft: Draft, history: DraftHistory, model: LogisticModel) ->
         ),
         blue_win_probability=probability,
         blue_draft_edge=probability - model.probability(features.without_draft().as_row()),
-        confidence=_confidence(blue, red),
+        evidence=_evidence(blue, red),
     )
 
 
@@ -107,12 +116,12 @@ def _score_team(team: TeamDraft, history: DraftHistory) -> TeamDraftScore:
     )
 
 
-def _confidence(*teams: TeamDraftScore) -> Confidence:
+def _evidence(*teams: TeamDraftScore) -> Evidence:
     """Based on how often these champions and pairs were actually played."""
     fewest = min(score.edge.games for team in teams for score in team.champions)
     typical_pair = median(score.edge.games for team in teams for score in team.synergies)
     if fewest >= 100 and typical_pair >= 20:
-        return Confidence.HIGH
+        return Evidence.SOLID
     if fewest >= 30 and typical_pair >= 5:
-        return Confidence.MEDIUM
-    return Confidence.LOW
+        return Evidence.FAIR
+    return Evidence.THIN
