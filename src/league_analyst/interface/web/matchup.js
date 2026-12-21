@@ -165,15 +165,14 @@ export function matchupPage(page, state, [role, me, them]) {
           h("ol", { class: "lessons" }, game.jungle.moves.slice(0, 6).map((move) => h("li", {}, h("b", {}, mmss(move.clock)), ` ${move.what}${move.place ? `, ${move.place}` : ""}. `, move.reasons.length > 0 && h("span", { class: "soft" }, `Why: ${move.reasons.join(", ")}.`)))),
         ),
         h(
-          "div",
-          { class: "clear-map" },
-          createMap({ log: [] }, null).node,
-          s(
+          "figure",
+          { style: "margin:0" },
+          h("div", { class: "clear-map" }, createMap({ log: [] }, null).node, s(
             "svg",
             { viewBox: "0 0 100 100", role: "img", "aria-label": "Where the jungler was at each full minute" },
             s("path", { d: `M${points.map((p) => p.join(" ")).join("L")}` }),
             ...points.flatMap(([x, y], i) => [s("circle", { cx: x, cy: y, r: 3 }), s("text", { x, y: y + 1.4 }, String(i + 1))]),
-          ),
+          )),
           h("small", {}, "Numbers are full minutes. Riot records positions once a minute, so the way in between is a straight line."),
         ),
       ),

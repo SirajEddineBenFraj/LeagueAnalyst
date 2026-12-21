@@ -104,25 +104,31 @@ function load(source) {
 }
 
 /** Draws a picture with one colour of ink, as square pixels. */
-export async function dither(canvas, source, ink, { width = 110, height = 78, focus = 0.12 } = {}) {
+export async function dither(canvas, source, ink, { width = 110, height = 78, focus = 0.12, zoom = 1 } = {}) {
   const image = await load(source).catch(() => null);
   if (!image) return;
   canvas.width = width;
   canvas.height = height;
   const context = canvas.getContext("2d", { willReadFrequently: true });
-  const scale = Math.max(width / image.width, height / image.height);
+  const scale = Math.max(width / image.width, height / image.height) * zoom;
   const [w, h] = [image.width * scale, image.height * scale];
-  context.drawImage(image, (width - w) / 2, (height - h) * focus, w, h);
-  const picture = context.getImageData(0, 0, width, height);
-  const { data } = picture;
-  const light = Float32Array.from({ length: width * height }, (_, i) => (data[i * 4] * 0.3 + data[i * 4 + 1] * 0.59 + data[i * 4 + 2] * 0.11) / 255);
+  const lightness = (blur) => {
+    context.filter = blur ? `blur(${blur}px)` : "none";
+    context.drawImage(image, (width - w) / 2, (height - h) * focus, w, h);
+    const { data } = context.getImageData(0, 0, width, height);
+    return Float32Array.from({ length: width * height }, (_, i) => (data[i * 4] * 0.3 + data[i * 4 + 1] * 0.59 + data[i * 4 + 2] * 0.11) / 255);
+  };
+  // With one colour, faces only show if small differences count for more than large bright areas.
+  const around = lightness(Math.round(width / 9));
+  const light = lightness(0).map((value, i) => value * 0.5 + (value - around[i]) * 1.5);
+  const picture = context.createImageData(width, height);
   // A few very dark or bright spots must not wash out the rest.
   const sorted = light.slice().sort();
   const [low, high] = [sorted[Math.floor(sorted.length * 0.04)], sorted[Math.floor(sorted.length * 0.97)]];
   for (let i = 0; i < light.length; i++) {
     const value = Math.min(1, Math.max(0, (light[i] - low) / (high - low || 1)));
     const on = value > threshold(i % width, Math.floor(i / width));
-    data.set([ink[0], ink[1], ink[2], on ? 255 : 0], i * 4);
+    picture.data.set([ink[0], ink[1], ink[2], on ? 255 : 0], i * 4);
   }
   context.putImageData(picture, 0, 0);
 }

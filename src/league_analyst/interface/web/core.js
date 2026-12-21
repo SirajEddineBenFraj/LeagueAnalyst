@@ -41,7 +41,10 @@ export async function api(path, { method = "GET", json, body, root = "/api/", se
 }
 
 export const percent = (share, digits = 0) => `${(share * 100).toFixed(digits)}%`;
-export const points = (share, digits = 1) => `${share >= 0 ? "+" : "−"}${Math.abs(share * 100).toFixed(digits)}`;
+export function points(share, digits = 1) {
+  const size = Math.abs(share * 100).toFixed(digits);
+  return Number(size) === 0 ? size : `${share > 0 ? "+" : "−"}${size}`;
+}
 export const mmss = (second) => `${Math.floor(second / 60)}:${String(Math.floor(second % 60)).padStart(2, "0")}`;
 export const thousands = (gold) => `${(gold / 1000).toFixed(1)}k`;
 export const title = (text) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -77,7 +80,7 @@ export const roleIcon = (role) =>
   s("svg", { viewBox: "0 0 24 24", class: "role", role: "img", "aria-label": role }, s("path", { d: GLYPHS[role] }));
 
 const WIDE = { width: 300, height: 126 };
-export const TALL = { width: 88, height: 132, focus: 0.06 };
+export const TALL = { width: 88, height: 132, focus: 0.04, zoom: 1.2 };
 
 /** Champion art as one-colour pixels. Its full colours are under it, for when it is picked or pointed at. */
 export function art(champion, tone = "plain", { shape = WIDE, ...props } = {}) {

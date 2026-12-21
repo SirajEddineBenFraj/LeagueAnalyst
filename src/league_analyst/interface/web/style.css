@@ -510,7 +510,7 @@ em.red { background: var(--red); }
 .bands i { position: relative; display: block; min-height: 3px; background: var(--ink); mask: linear-gradient(#000 0 0) top / 100% calc(100% - 47px) no-repeat, var(--melt) bottom left / 24px 48px repeat-x; transition: filter var(--base); }
 .bands > div:hover i { filter: brightness(0.75); }
 .bands b { font-size: 27px; line-height: 1.2; }
-.bands small { line-height: 1.25; }
+.bands small { min-height: 2.5em; line-height: 1.25; }
 .marks { position: relative; height: 128px; margin: 12px 8px 0; }
 .marks::before { content: ""; position: absolute; top: 63px; right: 0; left: 0; height: 2px; background: var(--line); }
 .marks span { position: absolute; display: grid; justify-items: center; translate: -50% 0; font-size: 12px; line-height: 1.2; white-space: nowrap; }
@@ -610,6 +610,7 @@ body.room { display: block; }
   .panel { border-left: 0; }
   .grid { max-height: 300px; }
   .split, .watch, .fight-detail { grid-template-columns: minmax(0, 1fr); }
+  .tile .split { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
   .lab { grid-template-columns: minmax(0, 1fr) minmax(300px, 1fr); }
   .fights { grid-template-columns: 290px minmax(0, 1fr); }
   .fight-detail .fight-map { max-width: 480px; }
@@ -648,7 +649,7 @@ body.room { display: block; }
   .compare > div { grid-template-columns: 1fr 56px; }
   .compare i { grid-column: 1 / -1; }
   .video-form { grid-template-columns: 1fr; }
-  .tier, .lab { grid-template-columns: minmax(0, 1fr); }
+  .tier, .lab, .tile .split { grid-template-columns: minmax(0, 1fr); }
   .tier > b { justify-content: start; font-size: 60px; }
   .versus { grid-template-columns: 1fr; }
   .versus .them { justify-items: start; }
