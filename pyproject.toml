@@ -16,6 +16,7 @@ dependencies = [
     "pydantic",
     "rapidocr",
     "scikit-learn",
+    "scipy",
     "streamlit",
 ]
 
@@ -47,5 +48,6 @@ packages = ["league_analyst"]
 mypy_path = "src"
 
 [[tool.mypy.overrides]]
-module = ["sklearn.*", "ultralytics.*", "rapidocr.*"]
+module = ["sklearn.*", "scipy.*", "ultralytics.*", "rapidocr.*"]
+follow_imports = "skip"
 ignore_missing_imports = true
