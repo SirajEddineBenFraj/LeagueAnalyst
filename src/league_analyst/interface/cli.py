@@ -9,7 +9,12 @@ from league_analyst.application.train import NotEnoughGamesError
 from league_analyst.domain.draft import Draft, Role, Side, TeamDraft
 from league_analyst.domain.draft_report import DraftReport, evaluate_draft
 from league_analyst.domain.logistic import ModelQuality
-from league_analyst.infrastructure.downloads import DownloadError, download_match_data
+from league_analyst.infrastructure.downloads import (
+    DownloadError,
+    download_champion_icons,
+    download_match_data,
+    download_minimap_detector,
+)
 from league_analyst.interface.workspace import Workspace
 
 
@@ -31,6 +36,11 @@ def _parser() -> argparse.ArgumentParser:
     fetch = commands.add_parser("fetch", help="download professional match data")
     fetch.add_argument("years", type=int, nargs="+", help="for example: 2025 2026")
     fetch.set_defaults(run=_fetch)
+
+    vision = commands.add_parser(
+        "fetch-vision", help="download champion icons and the minimap detector"
+    )
+    vision.set_defaults(run=_fetch_vision)
 
     train = commands.add_parser("train", help="learn from the downloaded match data")
     train.set_defaults(run=_train)
@@ -58,6 +68,12 @@ def _team(text: str) -> TeamDraft:
 def _fetch(workspace: Workspace, options: argparse.Namespace) -> None:
     for year in options.years:
         print(f"Saved {download_match_data(year, workspace.match_data)}")
+
+
+def _fetch_vision(workspace: Workspace, options: argparse.Namespace) -> None:
+    print(f"Saved {download_champion_icons(workspace.champions)} champion icons")
+    download_minimap_detector(workspace.minimap_detector)
+    print(f"Saved {workspace.minimap_detector}")
 
 
 def _train(workspace: Workspace, options: argparse.Namespace) -> None:
