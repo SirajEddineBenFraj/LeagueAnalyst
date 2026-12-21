@@ -24,6 +24,7 @@ from league_analyst.infrastructure.leaguepedia import Leaguepedia
 from league_analyst.infrastructure.minimap_detector import ChampionLocator, NoLocator, YoloLocator
 from league_analyst.infrastructure.opgg import OpGg
 from league_analyst.infrastructure.oracles_elixir import OraclesElixirHistory
+from league_analyst.infrastructure.plan_store import PlanStore
 from league_analyst.infrastructure.pro_builds import ProBuilds
 from league_analyst.infrastructure.pro_library import ProLibrary
 from league_analyst.infrastructure.pro_reader import LeaguepediaReader
@@ -102,6 +103,9 @@ class Workspace:
 
     def riot(self) -> RiotMatches:
         return RiotMatches(load_key(self.riot_key), self.root / "data" / "matches")
+
+    def plans(self) -> PlanStore:
+        return PlanStore(self.root / "data" / "plans")
 
     def opgg(self) -> OpGg:
         return OpGg(self.root / "data" / "opgg")
