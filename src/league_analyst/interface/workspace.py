@@ -50,27 +50,37 @@ class Workspace:
         history = OraclesElixirHistory(sorted(self.match_data.glob("*.csv")))
         return TrainModels(history, history, SklearnFitter())
 
+    @property
+    def uploads(self) -> Path:
+        return self.root / "data" / "uploads"
+
+    def report_file(self, name: str) -> Path:
+        return self.root / "reports" / f"{name}.json"
+
     def report(self, name: str) -> JsonStore[GameReport]:
-        return JsonStore(GameReport, self.root / "reports" / f"{name}.json")
+        return JsonStore(GameReport, self.report_file(name))
 
     def report_names(self) -> list[str]:
         """Newest first."""
         files = (self.root / "reports").glob("*.json")
         return [file.stem for file in sorted(files, key=lambda f: f.stat().st_mtime, reverse=True)]
 
-    def review_vod(self, layout: str) -> ReviewVod:
+    def review_vod(self, layout: str, knowledge: Knowledge) -> ReviewVod:
         screen = JsonStore(BroadcastLayout, self.root / "layouts" / f"{layout}.json").load()
         catalog = self.catalog()
         reader = BroadcastReader(screen, catalog, self._locator(catalog))
-        return ReviewVod(reader, self.load_knowledge())
+        return ReviewVod(reader, knowledge)
 
-    def review_replay(self) -> ReviewReplay:
+    def review_replay(self, knowledge: Knowledge) -> ReviewReplay:
         matches = RiotMatches(load_key(self.riot_key), self.root / "data" / "matches")
-        return ReviewReplay(RoflReader(matches, self.catalog()), self.load_knowledge())
+        return ReviewReplay(RoflReader(matches, self.catalog()), knowledge)
 
     @property
     def riot_key(self) -> Path:
         return self.root / "data" / "riot-key.txt"
+
+    def has_riot_key(self) -> bool:
+        return load_key(self.riot_key) is not None
 
     def catalog(self) -> ChampionCatalog:
         if not (self.champions / "champion.json").is_file():

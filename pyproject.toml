@@ -18,13 +18,12 @@ dependencies = [
     "scikit-learn",
     "scipy",
     "starlette",
-    "streamlit",
     "uvicorn",
 ]
 
 [project.optional-dependencies]
 minimap = ["ultralytics"]
-dev = ["mypy", "pandas-stubs", "pytest", "pytest-xdist", "ruff"]
+dev = ["httpx", "mypy", "pandas-stubs", "pytest", "pytest-xdist", "ruff"]
 
 [project.scripts]
 league-analyst = "league_analyst.interface.cli:main"
