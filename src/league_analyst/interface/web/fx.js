@@ -1,4 +1,4 @@
-// The look and feel: dithered pictures, pixel wipes, grain, press flashes and counting numbers.
+// The look and feel: dithered pictures, grain, and how everything moves.
 // Everything is drawn here in code, so there are no image files to ship.
 
 const BAYER = [
@@ -45,48 +45,120 @@ look.setProperty("--melt-long", strip(120));
 look.setProperty("--wipe", strip(WIPE_EDGE, WIPE_SOLID));
 look.setProperty("--grain", grain(0.3));
 
-/** Lets something appear from the top, with an edge of pixels. */
-export function reveal(node, { delay = 0, duration = 300 } = {}) {
-  // A page nobody is looking at doesn't animate, and would stay half shown.
-  if (calm.matches || document.hidden) return;
-  const height = node.offsetHeight || 400;
-  node.style.maskImage = node.style.webkitMaskImage = "var(--wipe)";
-  node.style.maskRepeat = "repeat-x";
-  const run = node.animate(
-    { maskPosition: [`0 ${-WIPE_SOLID - WIPE_EDGE}px`, `0 ${height - WIPE_SOLID}px`] },
-    { duration, delay, easing: "steps(16)", fill: "both" },
-  );
-  setTimeout(() => {
-    run.cancel();
-    node.style.maskImage = node.style.webkitMaskImage = node.style.maskRepeat = "";
-  }, delay + duration + 40);
+export const OUT = "cubic-bezier(.16,1,.3,1)";
+export const LEAVE = "cubic-bezier(.4,0,1,1)";
+/** While a page is being built behind the old one, nothing in it moves. */
+export const stage = { building: false };
+// A page nobody is looking at doesn't animate, and would stay half shown.
+const still = () => calm.matches || document.hidden || stage.building;
+
+const springs = new Map();
+/** Quick to answer, with as much bounce as asked. */
+export function spring(bounce = 0.12) {
+  if (!springs.has(bounce)) {
+    const damping = 1 - bounce, speed = 2 * Math.PI * 1.15, wave = speed * Math.sqrt(Math.max(0.0001, 1 - damping * damping));
+    const at = (x) => 1 - Math.exp(-damping * speed * x) * (Math.cos(wave * x) + ((damping * speed) / wave) * Math.sin(wave * x));
+    springs.set(bounce, `linear(${Array.from({ length: 33 }, (_, i) => (i === 32 ? 1 : at(i / 32).toFixed(4))).join(",")})`);
+  }
+  return springs.get(bounce);
+}
+
+/** Every movement in the app goes through here. Gives back the animation, or null when nothing moves. */
+export function move(node, keyframes, options) {
+  if (!node || still()) return null;
+  return node.animate(keyframes, { duration: 300, easing: OUT, fill: "backwards", ...options });
+}
+
+/** Runs something on every frame for a while, with a number that goes from 0 to 1. */
+export function each(time, draw) {
+  if (still()) return void draw(1);
+  const start = document.timeline.currentTime;
+  const step = () => {
+    const share = Math.min(1, (document.timeline.currentTime - start) / time);
+    draw(share);
+    if (share < 1) requestAnimationFrame(step);
+  };
+  draw(0);
+  requestAnimationFrame(step);
+}
+
+/** Lets something open downwards, like a page does. */
+export function reveal(node, { delay = 0, duration = 280 } = {}) {
+  move(node, { clipPath: ["inset(0 0 100% 0)", "inset(0 0 0 0)"] }, { duration, delay });
 }
 
 /** Lets a list settle into place, almost at once, with the first ones slightly ahead. */
 export function settle(nodes, gap = 12) {
-  if (calm.matches || document.hidden) return;
-  [...nodes].forEach((node, index) =>
-    node.animate(
-      { opacity: [0, 1], translate: ["0 7px", "0 0"] },
-      { duration: 210, delay: Math.min(index * gap, 160), easing: "cubic-bezier(.16,1,.3,1)", fill: "backwards" },
-    ),
-  );
+  [...nodes].forEach((node, i) => {
+    const delay = Math.min(i * gap, 150);
+    move(node, { opacity: [0, 1] }, { duration: 110, delay });
+    move(node, { translate: ["0 16px", "0 0"] }, { duration: 340, delay });
+  });
+}
+
+/** Changes what is inside something: the old part leaves to one side, and the new one follows from the other. */
+export function exchange(host, nodes, { side = 1, parts = () => [...host.children], gap = 14 } = {}) {
+  const old = [...host.childNodes];
+  if (still() || !old.length || host.querySelector("iframe, video")) return void host.replaceChildren(...nodes);
+  const ghost = document.createElement("div"), box = host.getBoundingClientRect();
+  ghost.className = `${host.className} leaving`;
+  ghost.setAttribute("aria-hidden", "true");
+  ghost.style.cssText = `left:${box.left}px;top:${box.top}px;width:${box.width}px;height:${box.height}px`;
+  ghost.append(...old);
+  host.replaceChildren(...nodes);
+  host.after(ghost);
+  ghost.animate({ opacity: [1, 0], translate: ["0 0", `${side * -34}px 0`] }, { duration: 95, easing: LEAVE, fill: "forwards" }).finished.finally(() => ghost.remove());
+  parts().filter(inView).forEach((node, i) => {
+    const delay = 50 + Math.min(i * gap, 170);
+    move(node, { opacity: [0, 1] }, { duration: 100, delay });
+    move(node, { translate: [`${side * 52}px 0`, "0 0"] }, { duration: 360, delay });
+  });
+}
+
+/** Where something is inside its parent: left, top, right, bottom. */
+export const spot = (node) => node && [node.offsetLeft, node.offsetTop, node.offsetLeft + node.offsetWidth, node.offsetTop + node.offsetHeight];
+
+/** The white block behind a choice travels to the next one. Its front edge arrives first. */
+export function slideTab(bar, from, to, time = 280) {
+  if (!from || !to || still()) return;
+  const [a, b] = [from, spot(to)], block = document.createElement("i");
+  block.className = "tab";
+  block.setAttribute("aria-hidden", "true");
+  bar.querySelector(":scope > .tab")?.remove();
+  bar.classList.add("sliding");
+  bar.append(block);
+  const lead = (p) => 1 - (1 - Math.min(1, p / 0.55)) ** 3, tail = (p) => 1 - (1 - Math.max(0, (p - 0.13) / 0.87)) ** 3;
+  const edge = (k, forward, p) => a[k] + (b[k] - a[k]) * (forward ? lead(p) : tail(p));
+  const frames = Array.from({ length: 21 }, (_, i) => {
+    const p = i / 20, [left, top] = [0, 1].map((k) => edge(k, b[k] < a[k], p)), [right, bottom] = [2, 3].map((k) => edge(k, b[k] > a[k], p));
+    return { left: `${left}px`, top: `${top}px`, width: `${right - left}px`, height: `${bottom - top}px` };
+  });
+  block.animate(frames, { duration: time, fill: "both" }).finished.catch(() => {}).finally(() => {
+    block.remove();
+    if (!bar.querySelector(":scope > .tab")) bar.classList.remove("sliding");
+  });
+}
+
+export function inView(node) {
+  const { width, top, bottom } = node.getBoundingClientRect();
+  return width > 0 && top < innerHeight && bottom > 0;
 }
 
 /** Every press answers in the same frame, before anything has loaded. */
+export const lastPress = { at: -1e9, target: null };
 addEventListener("pointerdown", (event) => {
+  Object.assign(lastPress, { at: performance.now(), target: event.target });
   const target = event.target.closest?.("button, a, [role=button], .press");
   if (!target || target.disabled || calm.matches) return;
-  target.animate({ filter: ["brightness(2.4) contrast(.7)", "none"] }, { duration: 170, easing: "ease-out" });
-  target.animate({ scale: [0.975, 1] }, { duration: 200, easing: "cubic-bezier(.16,1,.3,1)" });
-});
+  target.animate({ scale: [1, 0.96, 1.008, 1], filter: ["brightness(1)", "brightness(1.45)", "brightness(1.1)", "brightness(1)"] }, { duration: 220, easing: "ease-out" });
+}, true);
 
 /** Counts from the number that is shown to a new one. */
 export function count(node, to, format = (value) => String(Math.round(value))) {
   const from = node.shown ?? to;
   node.shown = to;
   cancelAnimationFrame(node.counting);
-  if (calm.matches || document.hidden || from === to) return void (node.textContent = format(to));
+  if (still() || from === to) return void (node.textContent = format(to));
   const start = performance.now();
   const step = (time) => {
     const share = Math.min(1, (time - start) / 330);
@@ -96,7 +168,18 @@ export function count(node, to, format = (value) => String(Math.round(value))) {
   node.counting = requestAnimationFrame(step);
 }
 
+/** A number that is already on the page counts up to itself. Records like 9–11 stay as they are. */
+export function roll(node, time = 540) {
+  const text = node.textContent, found = text.match(/-?\d[\d,]*(\.\d+)?/);
+  if (!found || node.children.length || /\d\s*[–:]\s*\d/.test(text)) return;
+  const to = Number(found[0].replace(/,/g, "")), digits = found[1] ? found[1].length - 1 : 0, commas = found[0].includes(",");
+  const write = (value) => value.toFixed(digits).replace(commas ? /\B(?=(\d{3})+(?!\d))/g : /$^/, ",");
+  each(time, (share) => (node.textContent = share === 1 ? text : text.replace(found[0], write(to * (1 - (1 - share) ** 4)))));
+}
+
 const pictures = new Map();
+/** Pictures that are still on their way. */
+export const arriving = new Set();
 function load(source) {
   if (!pictures.has(source))
     pictures.set(
@@ -109,7 +192,10 @@ function load(source) {
         image.src = source;
       }),
     );
-  return pictures.get(source);
+  const picture = pictures.get(source);
+  arriving.add(picture);
+  picture.catch(() => {}).finally(() => arriving.delete(picture));
+  return picture;
 }
 
 /** Draws a picture with one colour of ink, as square pixels. */

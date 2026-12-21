@@ -8,6 +8,7 @@ import math
 from collections import defaultdict
 from collections.abc import Collection
 from dataclasses import dataclass, field, fields, replace
+from functools import cached_property
 from itertools import combinations
 
 from league_analyst.domain.draft import Draft, Role, Side, TeamDraft
@@ -118,6 +119,29 @@ class Seniority:
         return cls(math.log1p(total), sum(n * math.log1p(n) for n in games) / total)
 
 
+@dataclass(frozen=True)
+class Pool:
+    """What a player might pick in a role, and how much each of those picks is worth."""
+
+    weights: dict[str, float]
+    edges: dict[str, float]
+
+    @cached_property
+    def _sums(self) -> tuple[float, float]:
+        weights = math.fsum(self.weights.values())
+        return weights, math.fsum(w * self.edges[c] for c, w in self.weights.items())
+
+    def expected(self, taken: Collection[str]) -> float:
+        """The average edge of the pick, when some champions are gone."""
+        weights, worth = self._sums
+        gone = [champion for champion in taken if champion in self.weights]
+        left = weights - math.fsum(self.weights[champion] for champion in gone)
+        if left <= 1e-9:
+            return 0.0
+        lost = math.fsum(self.weights[champion] * self.edges[champion] for champion in gone)
+        return (worth - lost) / left
+
+
 def _pair(first: str, second: str) -> str:
     return "|".join(sorted((first, second)))
 
@@ -138,7 +162,12 @@ class DraftHistory:
     """The players each team fielded last."""
     games: int = 0
 
+    def __post_init__(self) -> None:
+        # The draft room asks for the same few players a hundred times for each answer.
+        self._pools: dict[tuple[Role, str | None], Pool] = {}
+
     def learn(self, match: Match) -> None:
+        self._pools.clear()
         draft, won = match.draft, float(match.blue_won)
         team_lead, player_lead = self._team_lead(draft), self._player_lead(draft)
         surprise = won - sigmoid(TEAM_SHARE * team_lead + PLAYER_SHARE * player_lead)
@@ -210,26 +239,32 @@ class DraftHistory:
         self, role: Role, player: str | None, taken: Collection[str]
     ) -> dict[str, float]:
         """How likely this player is to pick each champion that is left. Adds up to 1."""
-        popular = {
-            champion: form.presence(self.games)
-            for champion, form in self.popularity.get(role, {}).items()
-        }
-        total = sum(popular.values()) or 1.0
-        played = self.experience.get(player or "", {})
-        weights = {
-            champion: played.get(champion, 0) + HABIT_GAMES * presence / total
-            for champion, presence in popular.items()
-            if champion not in taken
-        }
-        everything = sum(weights.values()) or 1.0
-        return {champion: weight / everything for champion, weight in weights.items()}
+        weights = self._pool(role, player).weights
+        left = {champion: weight for champion, weight in weights.items() if champion not in taken}
+        everything = sum(left.values()) or 1.0
+        return {champion: weight / everything for champion, weight in left.items()}
+
+    def _pool(self, role: Role, player: str | None) -> Pool:
+        if (role, player) not in self._pools:
+            popular = {
+                champion: form.presence(self.games)
+                for champion, form in self.popularity.get(role, {}).items()
+            }
+            total = sum(popular.values()) or 1.0
+            played = self.experience.get(player or "", {})
+            self._pools[role, player] = Pool(
+                {
+                    champion: played.get(champion, 0) + HABIT_GAMES * presence / total
+                    for champion, presence in popular.items()
+                },
+                {champion: self.champion(champion).value for champion in popular},
+            )
+        return self._pools[role, player]
 
     def _champion_total(self, team: TeamDraft, taken: Collection[str]) -> float:
         picked = math.fsum(self.champion(champion).value for champion in team.picks.values())
         expected = math.fsum(
-            self.champion(champion).value * chance
-            for role in team.open_roles
-            for champion, chance in self.likely_picks(role, team.players.get(role), taken).items()
+            self._pool(role, team.players.get(role)).expected(taken) for role in team.open_roles
         )
         return picked + expected
 

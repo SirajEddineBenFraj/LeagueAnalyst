@@ -1,6 +1,6 @@
 // The playbook: champions, wards, arrows and notes on the map, told in steps that play one after the other.
 
-import { api, championIcon, choices, h, s, store, toast } from "./core.js";
+import { api, ask, championIcon, choices, h, s, store, toast } from "./core.js";
 import { calm } from "./fx.js";
 import { createMap } from "./map.js";
 import { championEntry, pickBox } from "./pick.js";
@@ -71,9 +71,12 @@ export function playbookPage(page, state, [address, forTeam]) {
     const [x, y] = placeOf(event);
     if (tool === "ward") slide().marks.push({ kind: "ward", x, y, side, label: "", to: null });
     else if (tool === "text") {
-      const label = prompt("What should it say?")?.trim().slice(0, 60);
-      if (!label) return;
-      slide().marks.push({ kind: "text", x, y, side, label, to: null });
+      ask("What should it say?", { yes: "Place it", field: "A short note" }).then((label) => {
+        if (!label) return;
+        slide().marks.push({ kind: "text", x, y, side, label, to: null });
+        changed();
+      });
+      return;
     } else if (tool === "arrow" || tool === "area") {
       const mark = { kind: tool, x, y, side, label: "", to: [x, y] };
       slide().marks.push(mark);
@@ -235,7 +238,7 @@ export function playbookPage(page, state, [address, forTeam]) {
   async function open(key) {
     clearTimeout(saving);
     if (key === "delete") {
-      if (!confirm(`Delete “${play.name}”? This can't be undone.`)) return drawTop();
+      if (!(await ask(`Delete “${play.name}”?`, { detail: "This can't be undone.", yes: "Delete it" }))) return drawTop();
       await api(`plays/${id}`, { method: "DELETE" });
       delete saved[id];
       key = "new";

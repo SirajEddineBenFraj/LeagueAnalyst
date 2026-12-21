@@ -1,7 +1,7 @@
 // Opens an online room for this series, and makes the links for the other team and for spectators.
 
-import { choices, h, send, toast } from "./core.js";
-import { reveal } from "./fx.js";
+import { choices, h, openBox, send, shut, toast } from "./core.js";
+import { exchange } from "./fx.js";
 
 export function inviteBox(series, number) {
   let seat = 0, seconds = 30, where = "lan";
@@ -15,12 +15,10 @@ export function inviteBox(series, number) {
     h("div", { class: "field" }, "You draft for", choices("Your team", series.teams.map((team, i) => [i, team.name]), seat, (picked) => (seat = picked))),
     h("div", { class: "field" }, "Seconds for each turn", choices("Seconds", [[30, "30"], [60, "60"], [90, "90"]], seconds, (picked) => (seconds = picked))),
     h("div", { class: "field" }, "The other team is", choices("Where", [["lan", "On my network"], ["internet", "Somewhere else"], ["here", "Next to me"]], where, (picked) => (where = picked))),
-    h("div", { class: "bar-row" }, start, h("button", { type: "button", onclick: () => box.close() }, "Cancel")),
+    h("div", { class: "bar-row" }, start, h("button", { type: "button", onclick: () => shut(box) }, "Cancel")),
   );
   box.append(form);
-  document.body.append(box);
-  box.showModal();
-  reveal(box, { duration: 220 });
+  openBox(box, [...form.children]);
 
   async function open() {
     start.disabled = true;
@@ -35,13 +33,13 @@ export function inviteBox(series, number) {
         const copy = h("button", { type: "button", onclick: async () => { await navigator.clipboard.writeText(value); copy.textContent = "Copied"; } }, "Copy");
         return h("div", { class: "field" }, label, h("div", { class: "bar-row", style: "flex-wrap:nowrap" }, field, copy));
       };
-      form.replaceChildren(
+      exchange(form, [
         h("h1", {}, "The room is open"),
         link(`For ${series.teams[1 - seat].name}`, `${address}#${room}/${keys[1 - seat]}`),
         link("For spectators, who can only watch", `${address}#${room}`),
         where === "lan" && h("p", { class: "soft" }, "Windows may ask whether Python can use your network. Guests only reach this room, and nothing else in the app."),
-        h("div", { class: "bar-row" }, h("a", { class: "button primary", href: mine, target: "_blank" }, "Take your seat"), h("button", { type: "button", onclick: () => box.close() }, "Done")),
-      );
+        h("div", { class: "bar-row" }, h("a", { class: "button primary", href: mine, target: "_blank" }, "Take your seat"), h("button", { type: "button", onclick: () => shut(box) }, "Done")),
+      ].filter(Boolean));
     } catch (error) {
       start.disabled = false;
       toast(error.message);

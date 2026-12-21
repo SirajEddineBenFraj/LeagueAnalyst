@@ -1,11 +1,10 @@
 // One lane matchup at the highest level: the numbers, the timings, and games to watch from both sides.
 
 import { clearView } from "./clear.js";
-import { art, championField, choices, h, loading, mmss, percent, ROLES, roleIcon, send, store, title, toast } from "./core.js";
-import { count, reveal, settle } from "./fx.js";
+import { art, championField, choices, h, loading, mmss, percent, poll, ROLES, roleIcon, send, store, title, toast } from "./core.js";
+import { count, exchange, settle } from "./fx.js";
 import { createPlayer } from "./video.js";
 
-const CHECK_EVERY = 1000;
 const LANE_SECONDS = 15 * 60;
 const LEAD_IN = 8;
 const FEWEST_FOR_A_SHARE = 10;
@@ -52,7 +51,7 @@ export function matchupPage(page, state, [role, me, them]) {
         h("div", { class: "them stack", style: "gap:10px" }, h("h1", {}, them), championField("Their champion", inRole, them, (name) => name !== me && go(role, me, name))),
       ),
       h("div", { class: "bar-row" }, h("button", { onclick: () => go(role, them, me) }, "See it from the other side"), h("a", { class: "button", href: `#/champion/${[role, me, them].map(encodeURIComponent).join("/")}` }, `What to build as ${me}`)),
-      h("div", { class: "split" }, h("section", { class: "tile" }, h("h2", { style: "margin-bottom:8px" }, `How ${me} wins this`), lessons), bands),
+      h("div", { class: "split level" }, h("section", { class: "tile" }, h("h2", { style: "margin-bottom:8px" }, `How ${me} wins this`), lessons), bands),
       timings,
       clear,
       h("section", { class: "stack" }, h("div", { class: "bar-row" }, h("h2", {}, "Watch it at the highest level"), choices("Result", [[true, `${me} won`], [false, `${them} won`]], side, (next) => { side = next; playing = null; drawGames(); })), progress, games, h("div", { class: "watch" }, screen, pointers)),
@@ -62,9 +61,9 @@ export function matchupPage(page, state, [role, me, them]) {
   );
 
   let found = null;
-  async function ask() {
-    const answer = await send("matchups", { role, me, them });
-    if (gone) return;
+  const ask = () => poll((options) => send("matchups", { role, me, them }, options), show, () => !gone);
+
+  function show(answer) {
     const before = found?.games.length ?? -1;
     if (answer.matchup) {
       found = answer.matchup;
@@ -75,7 +74,6 @@ export function matchupPage(page, state, [role, me, them]) {
     if (answer.error) progress.replaceChildren(h("p", { class: "hint" }, `${answer.error}. `, h("button", { onclick: async () => { await send("matchups", { role, me, them, again: true }); ask(); } }, "Try again")));
     else if (!answer.done) progress.replaceChildren(loading(`Studying games: ${found?.games.length ?? 0} of up to 8`));
     else progress.replaceChildren(...(found.games.length ? [] : [h("p", { class: "hint" }, answer.hasKey ? "No recorded game of this matchup was found, in pro play or in Challenger." : "No pro game of this matchup has shared data. With a free Riot key in data\\riot-key.txt, the best Challenger players' games are searched too.")]));
-    if (!answer.done) setTimeout(ask, CHECK_EVERY);
   }
 
   function draw({ done }) {
@@ -195,7 +193,7 @@ export function matchupPage(page, state, [role, me, them]) {
 
   async function drawVideos() {
     const subject = role === "jungle" && videos.clearOnly ? { role, me } : { role, me, them };
-    const answer = await send("videos", subject);
+    const answer = await send("videos", subject, { late: true });
     if (gone) return;
     const all = [...answer.pinned, ...answer.found.filter((video) => !answer.pinned.some((p) => p.video_id === video.video_id))];
     const frame = h("div", { class: "screen", style: "aspect-ratio:16/9", hidden: true });
@@ -239,7 +237,6 @@ export function matchupPage(page, state, [role, me, them]) {
     if (all[0]) watch(all[0], clips.children[0]);
   }
 
-  reveal(page.querySelector(".versus"), { duration: 340 });
   ask().catch((error) => progress.replaceChildren(h("p", { class: "hint" }, error.message)));
   drawVideos().catch((error) => videos.replaceChildren(h("h2", {}, "Follow one player"), h("p", {}, error.message)));
   return () => {

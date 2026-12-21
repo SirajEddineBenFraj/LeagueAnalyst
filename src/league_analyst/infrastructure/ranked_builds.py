@@ -108,8 +108,8 @@ class RankedBuilds:
             slots=tuple(_choices(slot) for slot in slots),
             against=opponent,
             source="All ranks",
-            lane_winner=data.get("lane_advantage_champion"),
-            solo_kill_winner=data.get("lane_solo_kill_advantage_champion"),
+            lane_winner=_winner(data.get("lane_advantage_champion")),
+            solo_kill_winner=_winner(data.get("lane_solo_kill_advantage_champion")),
             style=data.get("recommended_play_style"),
             tip=data.get("opponent_champion_tip"),
             **{**shared, "games": games, "win_rate": won / games if games else 0.0},
@@ -130,6 +130,11 @@ def _first_opponent(champion: str, tiers: list[Json]) -> str:
     return str(
         max((t for t in tiers if t["champion"] != champion), key=lambda t: t["play"])["champion"]
     )
+
+
+def _winner(name: str | None) -> str | None:
+    """OP.GG says "EVEN" when neither champion is ahead."""
+    return None if name == "EVEN" else name
 
 
 def _shared(champion: str, role: Role, data: Json) -> Json:

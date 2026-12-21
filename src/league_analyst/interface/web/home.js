@@ -1,8 +1,7 @@
 // The first page: the next match and how ready you are, your team, and the way to everything else.
 
 import { api, art, championIcon, h, percent, ROLES, roleIcon } from "./core.js";
-import { reveal, settle } from "./fx.js";
-import { activeId, daysUntil, inOrder, loadPreps, newPrepForm, openPlan, scoutOf, setActive, STEPS, whenText } from "./preps.js";
+import { activeId, daysUntil, inOrder, loadPreps, newPrepForm, openPlan, opponentCard, scoutOf, setActive, STEPS, whenText } from "./preps.js";
 
 const TOOLS = [
   ["draft", "Draft room", "Plan a whole series, or draft against someone online"],
@@ -34,8 +33,6 @@ export function homePage(page, state) {
         h("div", { class: "opponent-list dim" }, rest.map(([id, prep]) => opponentCard(id, prep))),
         newPrepForm(state, (id) => (location.hash = `#/prep/${id}`)),
       );
-    reveal(top.firstChild, { duration: 320 });
-    settle(tools.children);
   });
 
   function nextMatch(id, prep) {
@@ -45,7 +42,7 @@ export function homePage(page, state) {
       "section",
       { class: "next-match" },
       h("p", { class: "when" }, `${whenText(prep.day)}, best of ${prep.best_of}`),
-      h("h1", { class: "big" }, prep.opponent),
+      h("h1", { class: "big", "data-fly": `name-${prep.opponent}` }, h("a", { class: "whole", href: `#/prep/${id}` }, prep.opponent)),
       h("div", { class: "progress", role: "img", "aria-label": `${prep.done.length} of ${STEPS.length} steps done` }, STEPS.map(([step, name]) => h("span", { class: prep.done.includes(step) ? "done" : "" }, name))),
       h(
         "div",
@@ -57,7 +54,7 @@ export function homePage(page, state) {
     // Their most dangerous champion is the face of the match.
     scoutOf(prep)
       .then(({ targets: [target], record }) => {
-        if (target) card.prepend(art(target.champion, "red", { class: "art lit" }));
+        if (target) card.prepend(art(target.champion, "red", { class: "art lit", "data-fly": `art-${target.champion}` }));
         card.querySelector(".when").after(h("p", { class: "soft" }, [record && `${percent(record.won / record.games)} won of their last ${record.games} games.`, target && `${target.player} on ${target.champion}: ${target.won} of ${target.games} won.`].filter(Boolean).join(" ")));
       })
       .catch(() => {});
@@ -82,10 +79,6 @@ export function homePage(page, state) {
       h("h2", {}, squad.name),
       h("ul", {}, ROLES.map((role) => h("li", {}, roleIcon(role), h("strong", {}, squad.players[role] || "Open"), h("span", { class: "lineup" }, (squad.pools[role] ?? []).slice(0, 4).map((champion) => championIcon(champion)))))),
     );
-  }
-
-  function opponentCard(id, prep) {
-    return h("a", { class: "tile opponent", href: `#/prep/${id}` }, h("strong", {}, prep.opponent), h("small", {}, `${whenText(prep.day)}, ${prep.done.length} of ${STEPS.length} steps`));
   }
 
   api("tiers/pro")

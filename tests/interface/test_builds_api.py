@@ -40,7 +40,7 @@ def opgg() -> Mock:
         **shared, "core_items": [bought(2, 2, 2)], "starter_items": [bought(1), bought(2)],
         "last_items": [bought(2, share=0.8)], "runes": [runes],
         "single_items": [{"depth": 1, "items": []}, {"depth": 4, "items": [bought(2)]}],
-        "lane_advantage_champion": "Gnar",
+        "lane_advantage_champion": "Gnar", "lane_solo_kill_advantage_champion": "EVEN",
     }  # fmt: skip
     top = {"champion": "Gnar", "play": 9, "win_rate": 0.5, "pick_rate": 0.1, "ban_rate": 0.2}
     others: dict[str, list[Any]] = {role: [] for role in ("jungle", "mid", "adc", "support")}
@@ -69,7 +69,7 @@ def test_reads_both_shapes_of_build() -> None:
     assert usual.cores[0].ids == matchup.cores[0].ids == (2, 2, 2)
     assert (usual.games, matchup.games, matchup.win_rate) == (5000, 200, 0.55)
     assert usual.bad_against[0].win_rate == pytest.approx(0.4)
-    assert matchup.lane_winner == "Gnar"
+    assert (matchup.lane_winner, matchup.solo_kill_winner) == ("Gnar", None)
     assert matchup.slots[0][0].ids == (2,)
     assert usual.skills == ("Q", "W")
 

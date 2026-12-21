@@ -1,6 +1,6 @@
 // Search for everything, with Ctrl K: champions, teams and pages.
 
-import { championIcon, h, title } from "./core.js";
+import { championIcon, h, openBox, shut, title } from "./core.js";
 
 /** "vi" finds Vi, then Viego, then Anivia. Spaces and marks don't count, so "ksante" finds K'Sante. */
 const ranked = (word, list) => {
@@ -8,7 +8,7 @@ const ranked = (word, list) => {
   const rank = ({ key }) => (key === wanted ? 0 : key.startsWith(wanted) ? 1 : 2);
   return list.filter(({ key }) => key.includes(wanted)).sort((a, b) => rank(a) - rank(b));
 };
-import { reveal } from "./fx.js";
+import { slideTab, spot } from "./fx.js";
 
 const MOST = 11;
 const PAGES = [
@@ -24,7 +24,7 @@ export function openPalette(state) {
     type: "search", placeholder: "A champion, a matchup like “vi xin”, a team or a page", "aria-label": "Search everything",
     role: "combobox", "aria-controls": "found", "aria-expanded": "true", oninput: draw, onkeydown: move,
   });
-  const box = h("dialog", { class: "palette", onclose: () => box.remove(), onclick: (event) => event.target === box && box.close() }, field, list);
+  const box = h("dialog", { class: "palette", onclose: () => box.remove(), onclick: (event) => event.target === box && shut(box) }, field, list);
 
   function results() {
     const words = field.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -57,7 +57,7 @@ export function openPalette(state) {
             h(
               "li",
               { role: "option", "aria-selected": String(index === chosen), onmouseenter: () => pick(index) },
-              h("a", { href: `#/${entry.address}`, onclick: () => box.close(), tabindex: "-1" }, entry.champion && championIcon(entry.champion), entry.name, h("small", {}, entry.note)),
+              h("a", { href: `#/${entry.address}`, onclick: () => shut(box), tabindex: "-1" }, entry.champion && championIcon(entry.champion), entry.name, h("small", {}, entry.note)),
             ),
           )
         : [h("li", { class: "empty" }, "Nothing with this name.")]),
@@ -65,8 +65,11 @@ export function openPalette(state) {
   }
 
   function pick(index) {
+    const lines = [...list.children], before = lines[chosen];
+    if (index === chosen || !lines[index]) return;
     chosen = index;
-    [...list.children].forEach((line, i) => line.setAttribute("aria-selected", String(i === index)));
+    lines.forEach((line, i) => line.setAttribute("aria-selected", String(i === index)));
+    slideTab(list, spot(before), lines[index], 130);
   }
 
   function move(event) {
@@ -77,7 +80,7 @@ export function openPalette(state) {
       // Going there first: a link that is gone with its box can't be followed.
       const link = list.children[chosen]?.querySelector("a");
       if (link) location.hash = link.getAttribute("href");
-      box.close();
+      if (link) shut(box);
     }
     else return;
     event.preventDefault();
@@ -85,8 +88,6 @@ export function openPalette(state) {
   }
 
   draw();
-  document.body.append(box);
-  box.showModal();
-  reveal(box, { duration: 200 });
+  openBox(box, [...list.children]);
 }
 const enc = encodeURIComponent;

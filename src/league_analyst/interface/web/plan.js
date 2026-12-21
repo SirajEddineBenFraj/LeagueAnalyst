@@ -1,6 +1,7 @@
 // Items, skill points and runes, and the short plan for one champion against its lane opponent.
 
 import { art, h, itemIcon, loading, runeList, send, title } from "./core.js";
+import { arrive } from "./draftfx.js";
 
 const STYLES = { aggressive: "Play it aggressively", defensive: "Play it safe" };
 const SPELLS = { 1: "Cleanse", 3: "Exhaust", 4: "Flash", 6: "Ghost", 7: "Heal", 11: "Smite", 12: "Teleport", 14: "Ignite", 21: "Barrier" };
@@ -92,5 +93,6 @@ export function planRow({ side, champion, role, against, enemies, onClose }) {
         ...changes.slice(0, 2).map((change) => step(change.why, item(change.item))),
       ].filter(Boolean),
     );
+    arrive(body);
   }
 }

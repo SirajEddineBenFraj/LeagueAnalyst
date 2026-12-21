@@ -1,6 +1,6 @@
 // Your own tier lists. Drag things into tiers, or press one and then a tier.
 
-import { api, championField, championIcon, choices, h, itemIcon, loading, ROLES, roleIcon, store, title, toast } from "./core.js";
+import { api, ask, championField, championIcon, choices, h, itemIcon, loading, ROLES, roleIcon, store, title, toast } from "./core.js";
 import { calm } from "./fx.js";
 import { loadItems } from "./plan.js";
 
@@ -184,8 +184,8 @@ export function makerView(state) {
           others.length > 0 && h("option", { value: "delete" }, "Delete this list"),
           others.map(([key, other]) => h("option", { value: `open:${key}` }, other.name)),
         ),
-        choices("What to rank", KINDS, list.kind, (kind) => {
-          if (placed().size && !confirm("This empties the tiers. Start this list again?")) return draw();
+        choices("What to rank", KINDS, list.kind, async (kind) => {
+          if (placed().size && !(await ask("Start this list again?", { detail: "This empties the tiers.", yes: "Empty them" }))) return draw();
           [role, search, extra] = [null, "", []];
           change(() => (list = { ...blank(kind), name: list.name }));
         }),
@@ -216,7 +216,7 @@ export function makerView(state) {
 
   /** The app's own numbers as a starting point. */
   async function fill(source, label) {
-    if (placed().size && !confirm(`Replace what is in the tiers with ${label}?`)) return;
+    if (placed().size && !(await ask(`Fill the tiers from ${label}?`, { detail: "This replaces what is in them.", yes: "Replace" }))) return;
     const { tiers } = await api(`tiers/${source}`);
     const wanted = role ? tiers.filter((entry) => entry.role === role || entry.partnerRole === role) : tiers;
     if (!role && list.kind !== "duos") toast("This mixes every role. Choose a role below first to fill just that one");
@@ -235,7 +235,7 @@ export function makerView(state) {
       [id, list] = [newId(), { ...structuredClone(list), name: `${list.name}, copy`.slice(0, 60) }];
       toast("This is the copy. The original is saved");
     } else if (choice === "delete") {
-      if (!confirm(`Delete “${list.name}”? This can't be undone.`)) return draw();
+      if (!(await ask(`Delete “${list.name}”?`, { detail: "This can't be undone.", yes: "Delete it" }))) return draw();
       clearTimeout(saving);
       await api(`tierlists/${id}`, { method: "DELETE" });
       delete saved[id];

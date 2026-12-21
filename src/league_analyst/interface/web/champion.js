@@ -1,7 +1,7 @@
 // One champion: how the best players build it, what changes against an opponent, and what to buy now.
 
 import { api, art, championField, championIcon, choices, h, loading, percent, ROLES, roleIcon, send, store } from "./core.js";
-import { count, reveal, settle } from "./fx.js";
+import { count } from "./fx.js";
 import { gainsView } from "./gains.js";
 import { best, buildPath, item, items, loadItems, runes, skills, spells, styleOf, winRate } from "./plan.js";
 
@@ -21,11 +21,10 @@ export function championPage(page, state, [role, me, them]) {
       "div",
       { class: "page" },
       h("div", { class: "bar-row" }, choices("Role", ROLES.map((r) => [r, roleIcon(r)]), role, (next) => go(next, me, null)), championField("Champion", state.champions, me, (name) => go(state.champions.find((c) => c.name === name).roles[0] ?? role, name, null))),
-      h("header", { class: "hero" }, art(me, "plain", { class: "art lit" }), h("h1", {}, me), figures),
+      h("header", { class: "hero" }, art(me, "plain", { class: "art lit" }), h("h1", { "data-fly": `name-${me}` }, me), figures),
       body,
     ),
   );
-  reveal(page.querySelector(".hero"), { duration: 340 });
   load().catch((error) => body.replaceChildren(h("p", { class: "hint" }, error.message)));
 
   async function load() {
@@ -79,8 +78,6 @@ export function championPage(page, state, [role, me, them]) {
         buyBox(buildPath(build)),
       ),
     );
-    settle(steps.children);
-    if (changes.length) settle(body.querySelectorAll(".changes li"));
   }
 
   function opponents({ good_against: good, bad_against: bad }) {

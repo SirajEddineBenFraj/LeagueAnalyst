@@ -2,7 +2,7 @@
 
 import { choices, h, mmss, percent, SIDES, store } from "./core.js";
 import { fightMap, optionList } from "./fightmap.js";
-import { reveal } from "./fx.js";
+import { exchange, roll } from "./fx.js";
 import { labFrom } from "./lab.js";
 
 const other = (side) => (side === "blue" ? "red" : "blue");
@@ -12,17 +12,17 @@ export function fightsView(game, teams, mine, jump) {
   const mySide = SIDES.find((side) => game.draft[side].champions.some((c) => c.champion === mine)) ?? "blue";
   let side = mySide;
   let chosen = game.fights.find((fight) => fight.engagements[side]) ?? game.fights[0];
-  const list = h("div", { class: "fight-list dim" });
+  const rows = h("div", { class: "dim" });
+  const list = h("div", { class: "fight-list" }, choices("Team", SIDES.map((each) => [each, teams[each]]), side, (picked) => { side = picked; draw(); }), rows);
   const detail = h("div", { class: "fight-detail" });
 
-  function draw() {
-    list.replaceChildren(
-      choices("Team", SIDES.map((each) => [each, teams[each]]), side, (picked) => { side = picked; draw(); }),
+  function draw(way = 1) {
+    rows.replaceChildren(
       ...game.fights.map((fight) => {
         const [ours, theirs] = [fight.kills[side], fight.kills[other(side)]];
         return h(
           "button",
-          { "aria-pressed": String(fight === chosen), onclick: () => { chosen = fight; draw(); } },
+          { "aria-pressed": String(fight === chosen), onclick: () => { const down = game.fights.indexOf(fight) > game.fights.indexOf(chosen); chosen = fight; draw(down ? 1 : -1); } },
           h("time", {}, mmss(fight.clock)),
           h("strong", {}, `${ours > theirs ? "Won" : ours < theirs ? "Lost" : "Even"} ${ours}–${theirs}`),
           h("b", {}, percent(fight.chances[side])),
@@ -35,7 +35,7 @@ export function fightsView(game, teams, mine, jump) {
     const map = alive.length ? fightMap(alive) : null;
     map?.show(engagement);
     const number = h("output", { class: `grain ${side}` }, percent(chosen.chances[side]));
-    detail.replaceChildren(
+    exchange(detail, [
       h(
         "div",
         { class: "stack" },
@@ -52,8 +52,8 @@ export function fightsView(game, teams, mine, jump) {
         ),
       ),
       map?.node ?? h("div"),
-    );
-    reveal(detail.firstChild, { duration: 240 });
+    ], { side: way, parts: () => [...detail.firstChild.children, detail.lastChild] });
+    roll(number, 380);
   }
 
   draw();
