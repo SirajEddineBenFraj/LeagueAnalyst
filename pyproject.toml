@@ -13,6 +13,7 @@ dependencies = [
     "onnxruntime",
     "opencv-python",
     "pandas",
+    "pydantic",
     "rapidocr",
     "scikit-learn",
     "streamlit",
@@ -21,6 +22,9 @@ dependencies = [
 [project.optional-dependencies]
 minimap = ["ultralytics"]
 dev = ["mypy", "pandas-stubs", "pytest", "pytest-xdist", "ruff"]
+
+[project.scripts]
+league-analyst = "league_analyst.interface.cli:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/league_analyst"]
