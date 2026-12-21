@@ -4,7 +4,7 @@ from typing import Protocol
 
 from league_analyst.application.report import GameReport, Recording, build_report
 from league_analyst.application.train import Knowledge
-from league_analyst.domain.engagement import FightKnowledge
+from league_analyst.domain.engagement import FightJudge
 from league_analyst.domain.pro_games import ProGame
 
 
@@ -14,7 +14,7 @@ class ProReader(Protocol):
 
 class ReviewProGame:
     def __init__(
-        self, reader: ProReader, knowledge: Knowledge, fights: FightKnowledge | None = None
+        self, reader: ProReader, knowledge: Knowledge, fights: FightJudge | None = None
     ) -> None:
         self._reader = reader
         self._knowledge = knowledge

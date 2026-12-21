@@ -11,7 +11,6 @@ from starlette.routing import Route
 from league_analyst.application.study_matchup import Matchup
 from league_analyst.application.train import Knowledge
 from league_analyst.domain.draft import Role, Side, TeamDraft
-from league_analyst.domain.engagement import Engagement, Standoff, assess
 from league_analyst.domain.pro_games import ProGame, SimilarGame, find_similar, search
 from league_analyst.infrastructure.pro_library import ProLibrary
 from league_analyst.interface.answers import answer
@@ -40,7 +39,6 @@ class ProApi:
             Route("/api/pro/similar", answer(self.similar), methods=["POST"]),
             Route("/api/pro/{game}", answer(self.review), methods=["POST"]),
             Route("/api/matchups", answer(self.matchup), methods=["POST"]),
-            Route("/api/fight", answer(self.fight), methods=["POST"]),
         ]
 
     async def games(self, request: Request) -> Json:
@@ -87,20 +85,6 @@ class ProApi:
             "done": job.done,
             "error": job.error,
             "hasKey": self._workspace.has_riot_key(),
-        }
-
-    async def fight(self, request: Request) -> Json:
-        """Judges a fight somebody drew on the map."""
-        knowledge = await run_in_threadpool(self._workspace.load_fights)
-        if knowledge is None:
-            raise FileNotFoundError("Run `league-analyst learn-fights` first")
-        body = await request.json()
-        standoff = TypeAdapter(Standoff).validate_python(body["standoff"])
-        found = assess(Side(body["side"]), standoff, knowledge.model)
-        return {
-            "engagement": TypeAdapter(Engagement | None).dump_python(found, mode="json"),
-            "accuracy": knowledge.quality.accuracy,
-            "fights": knowledge.quality.games,
         }
 
     def _games(self) -> list[ProGame]:

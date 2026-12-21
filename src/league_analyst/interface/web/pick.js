@@ -1,0 +1,54 @@
+// A box to choose champions or items from, with a search. Used wherever something has to be filled in.
+
+import { championIcon, h, itemIcon } from "./core.js";
+
+/**
+ * `groups` are lists of { value, name, note, icon } under a heading. `onPick` gets the value, and
+ * keeps the box open by returning true.
+ */
+export function pickBox(heading, groups, onPick) {
+  const list = h("div", { class: "pick-groups" });
+  const field = h("input", {
+    type: "search", placeholder: "Search", "aria-label": `Search ${heading.toLowerCase()}`, oninput: draw,
+    onkeydown: (event) => {
+      if (event.key !== "Enter") return;
+      event.preventDefault();
+      list.querySelector("button")?.click();
+    },
+  });
+  const box = h(
+    "dialog",
+    { class: "pick-box", "aria-label": heading, onclose: () => box.remove(), onclick: (event) => event.target === box && box.close() },
+    h("header", {}, h("h2", {}, heading), field, h("button", { onclick: () => box.close() }, "Done")),
+    list,
+  );
+
+  function draw() {
+    const words = field.value.trim().toLowerCase();
+    const shown = groups
+      .map((group) => ({ ...group, entries: group.entries.filter((entry) => entry.name.toLowerCase().includes(words)) }))
+      .filter((group) => group.entries.length);
+    list.replaceChildren(
+      ...(shown.length
+        ? shown.map((group) =>
+            h(
+              "section",
+              {},
+              h("h3", {}, group.heading),
+              h("div", {}, group.entries.map((entry) => h("button", { title: entry.note ? `${entry.name}, ${entry.note}` : entry.name, "aria-label": entry.name, onclick: () => onPick(entry.value) || box.close() }, entry.icon()))),
+            ),
+          )
+        : [h("p", { class: "soft" }, "Nothing with this name.")]),
+    );
+  }
+
+  draw();
+  document.body.append(box);
+  box.showModal();
+  field.focus();
+}
+
+export const championEntry = (champion) => ({ value: champion.name, name: champion.name, icon: () => championIcon(champion.name) });
+export const itemEntry = (id, item) => ({
+  value: Number(id), name: item.name, note: `${item.cost.toLocaleString("en")} gold`, icon: () => h("img", { src: itemIcon(id), alt: "", loading: "lazy" }),
+});

@@ -15,6 +15,11 @@ class Item:
     tags: tuple[str, ...] = ()
     upgrades: bool = False
     """True if it can still be built into something."""
+    health: float = 0
+    armor: float = 0
+    magic_resist: float = 0
+    attack: float = 0
+    magic: float = 0
 
     @property
     def is_finished(self) -> bool:

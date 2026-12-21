@@ -17,7 +17,7 @@ SERIES = {"name": "Finals", "teams": [{"name": "Us"}, {"name": "Them"}], "best_o
 
 def test_plans_are_saved_listed_and_removed(client: TestClient, workspace: Workspace) -> None:
     plan = {**SERIES, "games": [{"champions": ["Gnar", "Vi"], "note": "Ban their comfort"}]}
-    saved = client.put("/api/plans/finals-b", json=plan, headers=OWN).json()["plan"]
+    saved = client.put("/api/plans/finals-b", json=plan, headers=OWN).json()["saved"]
     assert saved["used"] == [[], []]
     (workspace.root / "data" / "plans" / "broken.json").write_text("{", encoding="utf-8")
     plans = client.get("/api/plans").json()["plans"]
@@ -32,6 +32,19 @@ def test_plans_are_saved_listed_and_removed(client: TestClient, workspace: Works
 
     client.delete("/api/plans/finals-b", headers=OWN)
     assert client.get("/api/plans").json()["plans"] == {}
+
+
+def test_tier_lists_are_checked_before_they_are_saved(client: TestClient) -> None:
+    rows = [{"name": "S", "entries": [["Jinx", "Lulu"]]}, {"name": "A"}]
+    duos = {"name": "Lanes", "kind": "duos", "rows": rows}
+    assert client.put("/api/tierlists/lanes", json=duos, headers=OWN).json()["saved"]["rows"]
+    alone = {**duos, "rows": [{"name": "S", "entries": [["Jinx"]]}]}
+    assert (
+        "two champions" in client.put("/api/tierlists/x", json=alone, headers=OWN).json()["error"]
+    )
+    twice = {**duos, "rows": [{"name": "S", "entries": [["Jinx", "Lulu"], ["Lulu", "Jinx"]]}]}
+    assert "one tier" in client.put("/api/tierlists/x", json=twice, headers=OWN).json()["error"]
+    assert list(client.get("/api/tierlists").json()["tierlists"]) == ["lanes"]
 
 
 def act(client: TestClient, room: str, action: str, key: str = "", **body: Any) -> dict[str, Any]:

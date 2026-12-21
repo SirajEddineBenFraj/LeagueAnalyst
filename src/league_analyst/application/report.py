@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from league_analyst.application.train import Knowledge
 from league_analyst.domain.draft import Draft, Side
 from league_analyst.domain.draft_report import DraftReport, evaluate_draft
-from league_analyst.domain.engagement import FightKnowledge
+from league_analyst.domain.engagement import FightJudge
 from league_analyst.domain.events import Event, EventKind
 from league_analyst.domain.fight_check import FightCheck, check_fights
 from league_analyst.domain.fights import FIGHT_RADIUS
@@ -71,7 +71,7 @@ class GameReport:
 
 
 def build_report(
-    recording: Recording, knowledge: Knowledge, fights: FightKnowledge | None = None
+    recording: Recording, knowledge: Knowledge, fights: FightJudge | None = None
 ) -> GameReport:
     win = WinProbability(knowledge.win_model)
     timeline = recording.timeline

@@ -19,12 +19,16 @@ from league_analyst.application.review_vod import ReviewRequest
 from league_analyst.application.train import Knowledge
 from league_analyst.domain.draft import Role, Side
 from league_analyst.domain.draft_room import DraftRoom, DraftView, Teams
+from league_analyst.domain.series import Series
+from league_analyst.domain.tier_list import TierList
 from league_analyst.infrastructure.replay_library import ReplayLibrary, SavedReplay
 from league_analyst.interface.answers import PAGES, Pages, answer
 from league_analyst.interface.builds_api import BuildsApi
+from league_analyst.interface.fights_api import FightsApi
 from league_analyst.interface.jobs import Jobs
 from league_analyst.interface.pro_api import ProApi
-from league_analyst.interface.series_api import InvitesApi, PlansApi, RoomsApi
+from league_analyst.interface.saved_api import SavedApi
+from league_analyst.interface.series_api import InvitesApi, RoomsApi, show_series
 from league_analyst.interface.videos_api import VideosApi
 from league_analyst.interface.workspace import Workspace
 
@@ -57,7 +61,9 @@ class App:
                 Route("/video/{name}", self.video),
                 *self._pro.routes,
                 *BuildsApi(self._workspace).routes,
-                *PlansApi(self._workspace.plans()).routes,
+                *FightsApi(self._workspace).routes,
+                *SavedApi("plans", Series, self._workspace.plans(), show_series).routes,
+                *SavedApi("tierlists", TierList, self._workspace.tier_lists(), _show_list).routes,
                 *VideosApi(self._workspace).routes,
                 *rooms.routes,
                 *InvitesApi(self._workspace, rooms).routes,
@@ -98,7 +104,7 @@ class App:
             "gamesLearned": history.games,
             "hasKey": self._workspace.has_riot_key(),
             "patch": catalog.patch,
-            "knowsFights": self._workspace.load_fights() is not None,
+            "knowsFights": self._workspace.fights_file.is_file(),
             "replays": [_summary(r, reviewed) for r in self._replays().replays()],
             "reviewed": reviewed,
             "titles": {name: title for name in reviewed if (title := self._title(name))},
@@ -218,6 +224,10 @@ class App:
         if self._knowledge is None or self._knowledge[0] != version:
             self._knowledge = version, self._workspace.load_knowledge()
         return self._knowledge[1]
+
+
+def _show_list(tier_list: TierList) -> Json:
+    return dict(TypeAdapter(TierList).dump_python(tier_list, mode="json"))
 
 
 def _summary(replay: SavedReplay, reviewed: list[str]) -> Json:

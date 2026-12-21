@@ -1,4 +1,4 @@
-"""The parts of the app about whole series: saved plans, and drafts against someone else."""
+"""The part of the app about drafts against someone else."""
 
 import asyncio
 import atexit
@@ -11,7 +11,7 @@ from collections.abc import Callable
 from typing import Any
 
 import uvicorn
-from pydantic import TypeAdapter, ValidationError
+from pydantic import TypeAdapter
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import FileResponse
@@ -20,8 +20,8 @@ from starlette.staticfiles import StaticFiles
 
 from league_analyst.domain.room import Room
 from league_analyst.domain.series import Series
-from league_analyst.infrastructure.plan_store import PlanStore
 from league_analyst.interface.answers import PAGES, Pages, answer
+from league_analyst.interface.saved_api import parse
 from league_analyst.interface.workspace import Workspace
 
 WAIT_SECONDS = 20
@@ -33,38 +33,6 @@ TUNNEL = "cloudflared"
 type Json = dict[str, Any]
 
 SERIES = TypeAdapter(Series)
-
-
-class PlansApi:
-    def __init__(self, store: PlanStore) -> None:
-        self._store = store
-
-    @property
-    def routes(self) -> list[Route]:
-        return [
-            Route("/api/plans", answer(self.all)),
-            Route("/api/plans/{name}", answer(self.save), methods=["PUT"]),
-            Route("/api/plans/{name}", answer(self.delete), methods=["DELETE"]),
-        ]
-
-    async def all(self, request: Request) -> Json:
-        plans = {}
-        for name in self._store.names():
-            try:
-                plans[name] = _dump(self._store.load(name))
-            except ValueError:
-                # A file somebody edited by hand must not hide the others.
-                continue
-        return {"plans": plans}
-
-    async def save(self, request: Request) -> Json:
-        series = _read(await request.json())
-        self._store.save(request.path_params["name"], series)
-        return {"plan": _dump(series)}
-
-    async def delete(self, request: Request) -> Json:
-        self._store.delete(request.path_params["name"])
-        return {}
 
 
 class RoomsApi:
@@ -138,7 +106,7 @@ class RoomsApi:
     def _show(room: Room, request: Request) -> Json:
         turn = room.turn
         return {
-            "series": _dump(room.series),
+            "series": show_series(room.series),
             "seat": room.seat_of(request.headers.get("x-seat", "")),
             "joined": sorted(room.joined),
             "hovered": room.hovered,
@@ -167,7 +135,7 @@ class InvitesApi:
 
     async def open(self, request: Request) -> Json:
         body = await request.json()
-        room = self._rooms.open(_read(body["series"]), int(body.get("seconds", 30)))
+        room = self._rooms.open(parse(Series, body["series"]), int(body.get("seconds", 30)))
         return {"room": room.name, "keys": room.keys, "canTunnel": bool(shutil.which(TUNNEL))}
 
     async def share(self, request: Request) -> Json:
@@ -231,15 +199,7 @@ def _open_tunnel(port: int) -> str:
     raise ValueError("The tunnel didn't open. Try again in a minute")
 
 
-def _read(body: Json) -> Series:
-    try:
-        return SERIES.validate_python(body)
-    except ValidationError as error:
-        problem = error.errors()[0]["msg"].removeprefix("Value error, ")
-        raise ValueError(problem) from error
-
-
-def _dump(series: Series) -> Json:
+def show_series(series: Series) -> Json:
     content = dict(SERIES.dump_python(series, mode="json"))
     content["used"] = [series.used_before(number) for number in range(len(series.games) + 1)]
     content["score"] = series.score

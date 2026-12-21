@@ -3,8 +3,8 @@
 import { championPage } from "./champion.js";
 import { api, h, learnChampions, loading, percent, toast } from "./core.js";
 import { draftPage } from "./draft.js";
-import { labPage } from "./fight.js";
 import { gamePage } from "./game.js";
+import { labPage } from "./lab.js";
 import { matchupPage } from "./matchup.js";
 import { openPalette } from "./palette.js";
 import { proPage } from "./pro.js";

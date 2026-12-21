@@ -15,7 +15,7 @@ export async function loadItems() {
 export function item(id) {
   const known = catalog[id];
   const name = known?.name ?? "Item";
-  return h("span", { class: "item", title: known ? `${name}, ${known.cost.toLocaleString("en")} gold` : name }, h("img", { src: itemIcon(id), alt: name, loading: "lazy" }));
+  return h("span", { class: "item", title: known ? `${name}, ${known.cost.toLocaleString("en")} gold` : name }, h("img", { src: itemIcon(id), alt: name }));
 }
 
 /** Items in a row. With `ordered`, arrows say that the order matters. */

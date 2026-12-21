@@ -7,17 +7,20 @@ from league_analyst.domain.draft import Side
 from league_analyst.domain.engagement import (
     AVOID,
     FRESH_SECONDS,
+    HOMES,
     TAKE,
     Engagement,
     Fighter,
-    FightKnowledge,
+    FightJudge,
     Standoff,
     assess,
+    equip,
     features_without_positions,
 )
 from league_analyst.domain.events import Event
 from league_analyst.domain.fights import Fight, find_fights
 from league_analyst.domain.minimap import describe_place
+from league_analyst.domain.stats import Armory
 from league_analyst.domain.timeline import Snapshot
 
 SMALLEST_FIGHT = 2
@@ -39,7 +42,7 @@ class FightCheck:
 
 
 def check_fights(
-    timeline: Sequence[Snapshot], events: Iterable[Event], knowledge: FightKnowledge
+    timeline: Sequence[Snapshot], events: Iterable[Event], judge: FightJudge
 ) -> tuple[FightCheck, ...]:
     readings = [snapshot for snapshot in timeline if snapshot.is_reading]
     checks = []
@@ -49,12 +52,13 @@ def check_fights(
         start = fight.before.clock
         known = [reading for reading in readings if reading.clock <= start]
         if known:
-            checks.append(_check(fight, known[-1], knowledge))
+            checks.append(_check(fight, known[-1], judge))
     return tuple(checks)
 
 
-def _check(fight: Fight, reading: Snapshot, knowledge: FightKnowledge) -> FightCheck:
-    standoff = standoff_at(reading)
+def _check(fight: Fight, reading: Snapshot, judge: FightJudge) -> FightCheck:
+    knowledge = judge.knowledge
+    standoff = standoff_at(reading, judge.armory)
     start = fight.before.clock
     engagements = {}
     if start - reading.clock <= FRESH_SECONDS:
@@ -93,16 +97,21 @@ def _lesson(chance: float, winner: Side | None, side: Side) -> str:
     return "An even fight, decided by how it was played"
 
 
-def standoff_at(snapshot: Snapshot) -> Standoff:
-    players = {player.champion: player for player in snapshot.players}
-    levels = sum(p.level * (1 if p.side is Side.BLUE else -1) for p in snapshot.players)
-    return Standoff(
-        clock=snapshot.clock,
-        blue_gold_lead=snapshot.gold_lead,
-        blue_level_lead=levels,
-        fighters=tuple(
-            Fighter(p.champion, p.side, player.level, player.health, p.x, p.y)
-            for p in snapshot.positions
-            if (player := players.get(p.champion)) and player.alive and player.health > 0
-        ),
-    )
+def standoff_at(snapshot: Snapshot, armory: Armory) -> Standoff:
+    places = {position.champion: position for position in snapshot.positions}
+    fighters = []
+    for player in snapshot.players:
+        place = places.get(player.champion)
+        present = place and player.alive
+        x, y = (place.x, place.y) if place else HOMES[player.side]
+        fighter = Fighter(
+            player.champion,
+            player.side,
+            player.level,
+            player.health if present else 0.0,
+            x,
+            y,
+            player.items,
+        )
+        fighters.append(equip(fighter, armory))
+    return Standoff(snapshot.clock, tuple(fighters))

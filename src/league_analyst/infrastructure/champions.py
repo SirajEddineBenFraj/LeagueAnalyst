@@ -8,6 +8,7 @@ import cv2
 import numpy as np
 
 from league_analyst.domain.builds import Damage
+from league_analyst.domain.stats import BaseStats
 from league_analyst.infrastructure.layout import Frame
 
 
@@ -40,6 +41,20 @@ class ChampionCatalog:
             for name, info in ratings.items()
             if info.get("magic", 0) != info.get("attack", 0)
         }
+
+    def stats(self) -> dict[str, BaseStats]:
+        """Under both names of each champion, because match data uses the other one."""
+        listing = json.loads((self.folder / "champion.json").read_text(encoding="utf-8"))["data"]
+        found = {}
+        for key, entry in listing.items():
+            if stats := entry.get("stats"):
+                found[key] = found[entry["name"]] = BaseStats(
+                    health=(stats["hp"], stats["hpperlevel"]),
+                    armor=(stats["armor"], stats["armorperlevel"]),
+                    magic_resist=(stats["spellblock"], stats["spellblockperlevel"]),
+                    attack=(stats["attackdamage"], stats["attackdamageperlevel"]),
+                )
+        return found
 
     def icon(self, key: str) -> Frame:
         # OpenCV cannot open paths with accents on Windows, so Python reads the file.

@@ -52,6 +52,6 @@ class LearnFights:
 
 def _with_positions(fights: Iterable[PastFight]) -> Iterator[Example]:
     for fight in fights:
-        spot = find_spot(fight.standoff.fighters)
+        spot = find_spot(fight.standoff.alive)
         if spot and fight.seconds_later <= FRESH_SECONDS:
             yield features(fight.standoff, spot), fight.blue_won

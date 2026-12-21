@@ -9,6 +9,7 @@ from starlette.routing import Route
 
 from league_analyst.domain.builds import Build, adapt, plan_purchase, thresholds
 from league_analyst.domain.draft import Role
+from league_analyst.domain.item_gains import ItemGains
 from league_analyst.domain.tiers import rank_champions, rank_duos, rank_items, recent
 from league_analyst.infrastructure.opgg import OpGgError
 from league_analyst.interface.answers import answer
@@ -30,6 +31,7 @@ class BuildsApi:
             Route("/api/items", answer(self.items)),
             Route("/api/builds", answer(self.build), methods=["POST"]),
             Route("/api/builds/pro/{champion}", answer(self.pro)),
+            Route("/api/items/gains", answer(self.gains), methods=["POST"]),
             Route("/api/purchase", answer(self.purchase), methods=["POST"]),
             Route("/api/tiers/{kind}", answer(self.tiers)),
         ]
@@ -76,6 +78,14 @@ class BuildsApi:
             "matchup": build.dump_python(matchup, mode="json") if matchup else None,
             "changes": [{"item": change.item, "why": change.why} for change in changes],
         }
+
+    async def gains(self, request: Request) -> Json:
+        body = await request.json()
+        role, champion = Role(body["role"]), str(body["champion"])
+        opponent = str(body["against"]) if body.get("against") else None
+        ranked = self._workspace.ranked_builds()
+        found = await run_in_threadpool(ranked.gains, champion, role, opponent)
+        return dict(TypeAdapter(ItemGains).dump_python(found, mode="json"))
 
     async def pro(self, request: Request) -> Json:
         champion = request.path_params["champion"]
