@@ -2,6 +2,7 @@
 
 import argparse
 import logging
+import subprocess
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -71,6 +72,9 @@ def _parser() -> argparse.ArgumentParser:
             help=f"the {side} champions, if the video doesn't show them clearly",
         )
     review.set_defaults(run=_review)
+
+    dashboard = commands.add_parser("dashboard", help="open the dashboard in your browser")
+    dashboard.set_defaults(run=_dashboard)
     return parser
 
 
@@ -129,6 +133,11 @@ def _review(workspace: Workspace, options: argparse.Namespace) -> None:
     for finding in report.findings:
         minutes, seconds = divmod(finding.clock, 60)
         print(f"{minutes:02}:{seconds:02} {teams[finding.side]}: {finding.title}")
+
+
+def _dashboard(workspace: Workspace, options: argparse.Namespace) -> None:
+    page = Path(__file__).with_name("dashboard.py")
+    subprocess.run([sys.executable, "-m", "streamlit", "run", page], check=True)
 
 
 def _describe_quality(quality: ModelQuality) -> str:
