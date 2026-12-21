@@ -236,7 +236,7 @@ dialog.panel-box > form { display: grid; gap: 16px; }
 .plan-steps small { display: block; margin-bottom: 5px; color: #d6dae2; }
 .plan-links { display: grid; align-content: start; gap: 6px; }
 .items { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
-.item { position: relative; width: 36px; height: 36px; background: var(--ground); clip-path: var(--step-small); transition: scale var(--fast) var(--out); }
+.item { position: relative; display: block; flex: none; width: 36px; height: 36px; background: var(--ground); clip-path: var(--step-small); transition: scale var(--fast) var(--out); }
 .item img { width: 100%; height: 100%; }
 .item:hover { z-index: 1; scale: 1.18; }
 .items .then { color: var(--soft); }
