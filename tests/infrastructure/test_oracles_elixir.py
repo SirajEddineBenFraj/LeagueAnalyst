@@ -27,7 +27,7 @@ def test_skips_incomplete_games(tmp_path: Path, caplog: pytest.LogCaptureFixture
 def test_games_without_timeline_numbers_still_count(tmp_path: Path) -> None:
     file = tmp_path / "2026.csv"
     write_oracles_elixir(file, simulated_season(2))
-    lines = [line.split(",")[:7] for line in file.read_text(encoding="utf-8").splitlines()]
+    lines = [line.split(",")[:8] for line in file.read_text(encoding="utf-8").splitlines()]
     file.write_text("\n".join(",".join(line) for line in lines), encoding="utf-8")
     assert [game.checkpoints for game in OraclesElixirHistory([file]).matches()] == [(), ()]
 

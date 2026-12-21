@@ -5,6 +5,7 @@ import logging
 import subprocess
 import sys
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 
 from league_analyst.application.review_vod import ReviewRequest
@@ -117,7 +118,10 @@ def _train(workspace: Workspace, options: argparse.Namespace) -> None:
 
 def _draft(workspace: Workspace, options: argparse.Namespace) -> None:
     knowledge = workspace.load_knowledge()
-    draft = Draft(options.blue, options.red)
+    rosters = knowledge.history.rosters
+    draft = Draft(
+        *(replace(team, players=rosters.get(team.team, {})) for team in (options.blue, options.red))
+    )
     print(_describe_draft(evaluate_draft(draft, knowledge.history, knowledge.draft_model)))
 
 

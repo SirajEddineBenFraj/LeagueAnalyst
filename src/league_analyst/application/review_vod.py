@@ -40,7 +40,15 @@ class ReviewVod:
 
     def __call__(self, request: ReviewRequest) -> GameReport:
         scan = self._reader.read(request.video, request.start, request.end, request.picks)
-        draft = Draft(*(TeamDraft(request.teams[side], scan.picks[side]) for side in Side))
+        rosters = self._knowledge.history.rosters
+        draft = Draft(
+            *(
+                TeamDraft(
+                    request.teams[side], scan.picks[side], rosters.get(request.teams[side], {})
+                )
+                for side in Side
+            )
+        )
         sides = {champion: side for side in Side for champion in scan.picks[side].values()}
         timeline = build_timeline(scan.readings, MinimapTracker(scan.sightings, sides))
         win = WinProbability(self._knowledge.win_model)

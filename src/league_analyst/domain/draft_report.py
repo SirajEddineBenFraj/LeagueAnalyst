@@ -79,6 +79,7 @@ class DraftReport:
 
 
 def evaluate_draft(draft: Draft, history: DraftHistory, model: LogisticModel) -> DraftReport:
+    draft.require_complete()
     features = history.features(draft)
     probability = model.probability(features.as_row())
     blue, red = (_score_team(draft.side(side), history) for side in Side)

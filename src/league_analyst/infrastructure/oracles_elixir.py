@@ -24,7 +24,16 @@ ROLES = {
 }
 MINUTES = (10, 15, 20, 25)
 CHECKPOINT_COLUMNS = [f"golddiffat{minute}" for minute in MINUTES]
-COLUMNS = ["gameid", "date", "side", "position", "teamname", "champion", "result"]
+COLUMNS = [
+    "gameid",
+    "date",
+    "side",
+    "position",
+    "teamname",
+    "playername",
+    "champion",
+    "result",
+]
 REQUIRED = ("champion", "teamname", "result")
 
 type Row = dict[str, Any]
@@ -74,11 +83,18 @@ def _match(game_id: str, game: Sequence[Row]) -> Match:
     )
 
 
-def _team(players: Sequence[Row]) -> TeamDraft:
-    if not players:
-        raise ValueError("no players on one side")
-    picks = {ROLES[row["position"]]: str(row["champion"]) for row in players}
-    return TeamDraft(str(players[0]["teamname"]), picks)
+def _team(rows: Sequence[Row]) -> TeamDraft:
+    if len({row["position"] for row in rows}) != len(ROLES):
+        raise ValueError("a role is missing")
+    return TeamDraft(
+        str(rows[0]["teamname"]),
+        picks={ROLES[row["position"]]: str(row["champion"]) for row in rows},
+        players={
+            ROLES[row["position"]]: str(row["playername"])
+            for row in rows
+            if not pd.isna(row["playername"])
+        },
+    )
 
 
 def _checkpoints(game: Sequence[Row]) -> tuple[Checkpoint, ...]:

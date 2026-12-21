@@ -32,7 +32,7 @@ def finding(clock: int, swing: float, side: Side = Side.BLUE) -> Finding:
 @pytest.fixture
 def report() -> GameReport:
     state = TeamState(gold=30_000, kills=5, towers=2, dragons=1)
-    model = LogisticModel(0.0, (1.0, 1.0, 1.0, 1.0))
+    model = LogisticModel(0.0, (1.0,) * 7)
     picks = draft(team("Blue <script>"), team("Red Team", "R"))
     return GameReport(
         video="missing.mp4",
