@@ -1,7 +1,7 @@
 """Champion names and icons from Riot's Data Dragon."""
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import cv2
@@ -16,11 +16,17 @@ class ChampionCatalog:
 
     names: dict[str, str]
     folder: Path
+    numbers: dict[int, str] = field(default_factory=dict)
 
     @classmethod
     def load(cls, folder: Path) -> "ChampionCatalog":
         listing = json.loads((folder / "champion.json").read_text(encoding="utf-8"))
-        return cls({key: entry["name"] for key, entry in listing["data"].items()}, folder)
+        champions = listing["data"]
+        return cls(
+            names={key: entry["name"] for key, entry in champions.items()},
+            folder=folder,
+            numbers={int(c["key"]): c["name"] for c in champions.values() if "key" in c},
+        )
 
     def icon(self, key: str) -> Frame:
         # OpenCV cannot open paths with accents on Windows, so Python reads the file.
@@ -34,3 +40,7 @@ class ChampionCatalog:
         """Accepts any capitalisation, because other tools write "FiddleSticks"."""
         folded = {known.casefold(): name for known, name in self.names.items()}
         return folded.get(key.casefold())
+
+    def name_of_number(self, number: int) -> str | None:
+        """Riot's match service lists bans by number, with -1 for no ban."""
+        return self.numbers.get(number)
