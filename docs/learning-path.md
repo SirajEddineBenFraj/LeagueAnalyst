@@ -11,7 +11,8 @@ Read the files in this order. Each one adds a few new ideas and has something to
 | 5 | [`domain/review.py`](../src/league_analyst/domain/review.py) | Protocols, generators, open/closed design | Write your own rule (see below) |
 | 6 | [`infrastructure/oracles_elixir.py`](../src/league_analyst/infrastructure/oracles_elixir.py) | Files and pandas | Print the ten champions with the best edge over at least 300 games |
 | 7 | [`infrastructure/hud_reader.py`](../src/league_analyst/infrastructure/hud_reader.py) | Images as arrays of numbers, OCR | Save each box as a picture with `cv2.imwrite` and look at what the reader sees |
-| 8 | [`interface/dashboard.py`](../src/league_analyst/interface/dashboard.py) | Building a web page in Python | Add a column to the decisions table |
+| 8 | [`infrastructure/riot_timeline.py`](../src/league_analyst/infrastructure/riot_timeline.py) | Working with JSON from a web service | Add Rift Heralds to the team totals |
+| 9 | [`interface/web.py`](../src/league_analyst/interface/web.py) | Building a web server in Python | Add an address that returns the ten champions with the best recent form |
 
 ## Write your own rule
 

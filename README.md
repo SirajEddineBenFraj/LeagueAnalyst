@@ -1,10 +1,12 @@
 # LeagueAnalyst
 
-Give it a League of Legends tournament VOD. It tells you who won the draft, how each team's chance to win moved, and which decisions were good or questionable, in a dashboard that follows the video.
+Reviews League of Legends games like an analyst would: who won the draft, which moments decided the game, which fights weren't worth taking, and what each player should work on. It reads League replay files and tournament videos.
 
-![The dashboard: video, win graph, minimap and decisions side by side](docs/dashboard.jpg)
+![The draft room: ten champion cards, the live win chance and the best next picks](docs/draft-room.jpg)
 
-*The picture shows the generated demo match, not a real game.*
+![The map: champions, turning points, and whether a fight was worth it](docs/map.jpg)
+
+*The map picture uses a simulated game.*
 
 ## Get started
 
@@ -30,25 +32,39 @@ You need Python 3.12 or newer. These commands are for PowerShell on Windows.
 
    If Google Drive refuses the match data, the message tells you how to add it by hand.
 
-3. Review a game, then open the dashboard:
+3. Open the app:
 
    ```powershell
-   league-analyst review vods\game.mp4 --teams "Gen.G" "Bilibili Gaming" --start 0:55:00 --end 1:35:00
-   league-analyst dashboard
+   league-analyst app
    ```
 
-   Blue side comes first. Write team names the way Oracle's Elixir does, or their strength is unknown. Trim a series to one game with `--start` and `--end`.
+### Get the map and turning points for replays
 
-**No VOD at hand?** Make a demo match: `python -m tests.synthetic_vod vods/demo.webm` (after `pip install -e ".[dev]"`).
+A replay file shows the draft and final numbers by itself. Its minute-by-minute data is encrypted, so the rest comes from Riot's official match service, which needs a free key:
+
+1. Sign in at [developer.riotgames.com](https://developer.riotgames.com) and copy your key.
+2. Save it in a text file called `riot-key.txt` in the `data` folder. Git ignores that folder.
+
+Development keys last 24 hours. Reviewed games are saved, so they keep working after that. Riot keeps timelines for about a year, and has none for games on tournament servers.
 
 ## What it can do
 
 | | |
 |---|---|
-| **Draft** | Scores champions, pairs and lane matchups against thousands of professional games. The *Draft lab* page works without a video. |
-| **Video** | Reads the clock, gold, kills, towers, dragons and all ten champions. Skips replays and pauses. |
-| **Map** | Follows champions on the minimap, to see who was at each fight. |
-| **Decisions** | Flags outnumbered fights, fight wins that led to nothing, lost leads and good trades, each with a reason and advice. |
+| **Draft room** | The win chance after every ban and pick, the best next moves, first pick for either side, and fearless series. |
+| **Replays** | Lists the replays on your computer, knows which player is you, and opens any `.rofl` file you drop on it. |
+| **Map** | Plays the game back with every champion, kill, tower and objective. |
+| **Turning points** | The moments that moved the win chance most, whether each fight was worth taking, and whether fights, objectives or farming won the game. |
+| **Players** | How everyone compares with professionals in their role, their costliest deaths, and what to work on first. |
+| **Tournament videos** | Reads the scoreboard, champions and minimap from a broadcast, and keeps everything in step with the video. |
+
+Everything also works from the command line: `league-analyst draft`, `league-analyst review game.rofl`, and `league-analyst review vods\game.mp4 --teams "Gen.G" "Bilibili Gaming" --start 0:55:00 --end 1:35:00`. Blue side comes first.
+
+**No video at hand?** Make a demo match with `python -m tests.synthetic_vod vods/demo.webm` (after `pip install -e ".[dev]"`).
+
+### Was that fight worth it?
+
+The app takes the win chance before a fight, after it, and what it would have been if the fight had gone the other way. From these it works out how often the fight had to succeed to be a good idea. A team that is ahead has more to lose than to gain, so it needs better odds than an even fight gives.
 
 ## How far to trust it
 
@@ -61,9 +77,10 @@ Measured on professional games from 2025 and 2026 that the models had never seen
 
 - **Who is playing matters far more than what they pick.** A finished draft moves the win chance by about 3 points on average, and by more than 8 in 1 draft out of 20.
 - **What counts in a draft is how champions are doing right now.** Pairs and lane matchups add a little. How well a player knows their champion adds nothing measurable at professional level.
-- **"Questionable" is not "wrong".** A broadcast has no voice chat and shows one part of the map at a time.
-- **Barons aren't read yet.** They only show up through the gold they bring.
-- **Champions newer than the detector** (Locke, Yunara and Zaahen) are missing from the map.
+- **It learned from professional games.** In solo queue, leads are lost more often, so a real win chance is closer to even than the one shown.
+- **"Questionable" is not "wrong".** Nobody's voice chat, cooldowns or plans are in the data.
+- **On the replay map, positions are exact once a minute and at every kill.** In between, champions move in a straight line.
+- **In videos,** Barons only show up through the gold they bring, and champions newer than the detector (Locke, Yunara and Zaahen) are missing from the map.
 - **Past games know their own result.** Reviewing a game that is also in the match data makes its draft score slightly too sure.
 
 ## Another tournament
@@ -80,6 +97,6 @@ Each broadcast puts its numbers in different places. Copy [layouts/worlds-2026.j
 
 - Match data by [Oracle's Elixir](https://oracleselixir.com), compiled by Tim Sevenhuysen.
 - Minimap detector by [boboyes](https://huggingface.co/boboyes/leagueoflegends-minimap-detection), CC BY-NC 4.0: non-commercial use only. It runs on [Ultralytics](https://github.com/ultralytics/ultralytics), which is AGPL-3.0. Both are optional and are not part of this repository.
-- Champion names and icons from Riot's Data Dragon.
+- Champion names, icons and art, and the map, from Riot's Data Dragon.
 
 LeagueAnalyst isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
