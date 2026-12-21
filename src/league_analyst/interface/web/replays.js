@@ -1,5 +1,6 @@
 import { refresh } from "./app.js";
-import { api, championIcon, h, percent, roleIcon, toast } from "./core.js";
+import { api, championIcon, h, loading, percent, roleIcon, toast } from "./core.js";
+import { revealAll } from "./fx.js";
 
 const VIDEO = /\.(mp4|mkv|webm|mov|avi)$/i;
 
@@ -51,7 +52,7 @@ export function replaysPage(page, state) {
     const field = (name, label, props = {}) => h("label", {}, label, h("input", { name, ...props }));
     const form = h(
       "form",
-      { class: "video-form", onsubmit: (event) => { event.preventDefault(); start(new FormData(form)); } },
+      { class: "tile video-form", onsubmit: (event) => { event.preventDefault(); start(new FormData(form)); } },
       h("h2", {}, "Which game is in this video?"),
       names,
       field("blue", "Blue side", { list: "team-names", required: true }),
@@ -66,7 +67,7 @@ export function replaysPage(page, state) {
       const seconds = (text) => text.split(":").reduce((total, part) => total * 60 + Number(part), 0);
       const json = { teams: { blue: data.get("blue"), red: data.get("red") }, start: seconds(data.get("start") || "0"), end: seconds(data.get("end") || "0") };
       const { game } = await api(`games/${encodeURIComponent(file)}`, { method: "POST", json });
-      form.replaceChildren(h("h2", {}, "Watching the game…"), h("p", {}, "This takes a few minutes. You can use the draft room meanwhile."), h("progress"));
+      form.replaceChildren(h("h2", {}, "Watching the game…"), h("p", {}, "This takes a few minutes. You can use the rest of the app meanwhile."), loading("Reading the broadcast"));
       const timer = setInterval(async () => {
         const job = await api(`jobs/${encodeURIComponent(game)}`).catch((error) => ({ done: true, error: error.message }));
         if (!job.done) return;
@@ -87,7 +88,7 @@ export function replaysPage(page, state) {
       "button",
       { class: `replay ${result}`, onclick: show },
       me ? championIcon(me.champion) : h("span", { class: "no-icon" }),
-      h("span", {}, h("strong", {}, me?.champion ?? game), h("small", {}, me ? (me.won ? "Win" : "Loss") : file ? "Replay" : "Tournament video")),
+      h("span", {}, h("strong", {}, me?.champion ?? state.titles[game] ?? game), h("small", {}, me ? (me.won ? "Win" : "Loss") : file ? "Replay" : "Reviewed game")),
       h("span", { class: "score-line" }, me && roleIcon(me.role), me && h("b", {}, me.score.join(" / "))),
       h("span", { class: "lineup" }, (champions ?? []).map((champion) => championIcon(champion))),
       h("small", {}, minutes ? `${minutes} min` : ""),
@@ -98,13 +99,14 @@ export function replaysPage(page, state) {
   page.replaceChildren(
     h(
       "div",
-      { class: "replays" },
-      h("header", {}, h("h1", {}, "Replays"), mine.length > 0 && h("p", {}, `${mine.length} of your games found on this computer, ${percent(won / mine.length)} won`)),
+      { class: "page" },
+      h("header", {}, h("h1", { class: "big melt" }, "My games"), h("p", {}, mine.length > 0 ? `${mine.length} of your games found on this computer, ${percent(won / mine.length)} won.` : "Replays you save in the League client appear here.")),
       drop,
       picker,
       !state.hasKey &&
-        h("p", { class: "hint" }, "Replays show the draft and how you compare with professionals. To see the map and turning points too, save a free Riot API key from developer.riotgames.com in data\\riot-key.txt."),
-      h("div", { class: "list" }, others.map((game) => item({ game })), state.replays.map((replay) => item(replay))),
+        h("p", { class: "hint" }, "These replays show the draft and how you compare with professionals. For the map, fights and turning points too, save a free Riot API key from developer.riotgames.com in data\\riot-key.txt."),
+      h("div", { class: "list dim" }, others.map((game) => item({ game })), state.replays.map((replay) => item(replay))),
     ),
   );
+  revealAll([...page.querySelectorAll(".replay")].slice(0, 14));
 }

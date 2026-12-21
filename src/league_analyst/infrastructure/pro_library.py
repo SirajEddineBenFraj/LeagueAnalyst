@@ -37,4 +37,9 @@ class ProLibrary:
         return self._games
 
     def find(self, game_id: str) -> ProGame | None:
-        return next((game for game in self.games() if game.game_id == game_id), None)
+        """Looks up one game without loading the others."""
+        if not self._file.is_file():
+            return None
+        with closing(sqlite3.connect(self._file)) as database:
+            row = database.execute("SELECT game FROM games WHERE id = ?", (game_id,)).fetchone()
+        return GAME.validate_json(row[0]) if row else None

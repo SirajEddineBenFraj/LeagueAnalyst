@@ -60,7 +60,7 @@ def test_two_people_draft_against_each_other(client: TestClient) -> None:
 
 
 def test_guests_reach_rooms_and_nothing_else(workspace: Workspace) -> None:
-    rooms = RoomsApi(lambda: {"Gnar"})
+    rooms = RoomsApi(lambda: {"Gnar": "Gnar"})
     with TestClient(InvitesApi(workspace, rooms).public_app()) as guest:
         assert len(guest.get("/champions").json()["champions"]) > 0
         for private in ("/api/state", "/api/plans", "/api/games/demo", "/video/demo", "/api/rooms"):

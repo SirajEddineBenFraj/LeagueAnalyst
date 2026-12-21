@@ -5,16 +5,24 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>LeagueAnalyst</title>
     <link rel="icon" href="logo.svg" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@500..800&family=Barlow+Condensed:wght@600&display=swap" />
     <link rel="stylesheet" href="style.css" />
     <script type="module" src="app.js"></script>
   </head>
   <body>
     <nav class="side">
       <a class="brand" href="#/draft"><img src="logo.svg" alt="" />LeagueAnalyst</a>
-      <a class="link" href="#/draft" data-page="draft">Draft room</a>
-      <a class="link" href="#/replays" data-page="replays">Replays</a>
+      <a class="link" href="#/draft" data-page="draft" data-short="Draft">Draft room</a>
+      <a class="link" href="#/matchup" data-page="matchup" data-short="Lane">Matchups</a>
+      <a class="link" href="#/champion" data-page="champion" data-short="Build">Builds</a>
+      <a class="link" href="#/tiers" data-page="tiers" data-short="Tiers">Tier lists</a>
+      <a class="link" href="#/pro" data-page="pro" data-short="Pro">Pro games</a>
+      <a class="link" href="#/fight" data-page="fight" data-short="Fight">Fight lab</a>
+      <a class="link" href="#/replays" data-page="replays" data-short="Mine">My games</a>
+      <button class="find-all" id="find-all" aria-label="Search everything">Search<kbd>Ctrl K</kbd></button>
       <p class="status" id="status"></p>
     </nav>
-    <main id="page"><p class="loading">Loading…</p></main>
+    <main id="page"></main>
   </body>
 </html>

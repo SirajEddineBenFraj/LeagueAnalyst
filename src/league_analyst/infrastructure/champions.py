@@ -18,6 +18,7 @@ class ChampionCatalog:
     names: dict[str, str]
     folder: Path
     numbers: dict[int, str] = field(default_factory=dict)
+    patch: str | None = None
 
     @classmethod
     def load(cls, folder: Path) -> "ChampionCatalog":
@@ -27,6 +28,7 @@ class ChampionCatalog:
             names={key: entry["name"] for key, entry in champions.items()},
             folder=folder,
             numbers={int(c["key"]): c["name"] for c in champions.values() if "key" in c},
+            patch=listing.get("version"),
         )
 
     def damage(self) -> dict[str, Damage]:
