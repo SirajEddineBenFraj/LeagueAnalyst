@@ -47,18 +47,36 @@ class Leaguepedia:
 
     def match(self, game_id: str) -> tuple[Json, Json] | None:
         """Riot's match and timeline, or None for games Riot shares no data for."""
-        file = self._folder / f"{_safe(game_id)}.json.gz"
-        if file.is_file():
-            saved = json.loads(gzip.decompress(file.read_bytes()))
-            return saved["match"], saved["timeline"]
-        pages = self._pages(f"V5 data:{game_id}", f"V5 data:{game_id}/Timeline")
-        if len(pages) != 2:
+        file = self._match_file(game_id)
+        if not file.is_file():
+            self.collect(game_id)
+        if not file.is_file():
             return None
-        match, timeline = ({"info": page} for page in pages)
-        self._folder.mkdir(parents=True, exist_ok=True)
-        content = json.dumps({"match": match, "timeline": timeline}).encode()
-        file.write_bytes(gzip.compress(content))
-        return match, timeline
+        saved = json.loads(gzip.decompress(file.read_bytes()))
+        return saved["match"], saved["timeline"]
+
+    def collect(self, *game_ids: str) -> int:
+        """Saves the data of a few games with one question. Says how many had any."""
+        pages = self._pages(
+            *(page for name in game_ids for page in (f"V5 data:{name}", f"V5 data:{name}/Timeline"))
+        )
+        found = 0
+        for game_id in game_ids:
+            parts = [pages.get(f"V5 data:{game_id}{end}") for end in ("", "/Timeline")]
+            if not all(parts):
+                continue
+            match, timeline = ({"info": json.loads(part or "")} for part in parts)
+            self._folder.mkdir(parents=True, exist_ok=True)
+            content = json.dumps({"match": match, "timeline": timeline}).encode()
+            self._match_file(game_id).write_bytes(gzip.compress(content))
+            found += 1
+        return found
+
+    def has_match(self, game_id: str) -> bool:
+        return self._match_file(game_id).is_file()
+
+    def _match_file(self, game_id: str) -> Path:
+        return self._folder / f"{_safe(game_id)}.json.gz"
 
     def videos(self, *game_ids: str) -> dict[str, Json]:
         """Links to each game's draft, to its start, and to the game in general."""
@@ -91,7 +109,7 @@ class Leaguepedia:
         return self._folder / f"{_safe(game_id)}.video.json"
 
     def query(
-        self, table: str, fields: str, where: str, order: str = "", rows: int = 50
+        self, table: str, fields: str, where: str, order: str = "", rows: int = 50, skip: int = 0
     ) -> list[Json]:
         question = {
             "action": "cargoquery",
@@ -99,13 +117,14 @@ class Leaguepedia:
             "fields": fields,
             "where": where,
             "limit": min(rows, MOST_ROWS),
+            "offset": skip,
         }
         if order:
             question["order_by"] = order
         answer = self._ask(question)
         return [dict(row["title"]) for row in answer.get("cargoquery", [])]
 
-    def _pages(self, *titles: str) -> list[Json]:
+    def _pages(self, *titles: str) -> dict[str, str]:
         question = {
             "action": "query",
             "prop": "revisions",
@@ -115,14 +134,13 @@ class Leaguepedia:
             "titles": "|".join(titles),
         }
         pages = self._ask(question)["query"]["pages"]
-        found = {
-            page["title"].endswith("/Timeline"): page["revisions"][0]["slots"]["main"]["content"]
+        # The wiki writes underscores in titles as spaces.
+        names = {title.replace("_", " "): title for title in titles}
+        return {
+            names[page["title"]]: page["revisions"][0]["slots"]["main"]["content"]
             for page in pages
-            if not page.get("missing")
+            if not page.get("missing") and page["title"] in names
         }
-        return [
-            json.loads(found[is_timeline]) for is_timeline in (False, True) if is_timeline in found
-        ]
 
     def _ask(self, question: Json) -> Json:
         with self._one_at_a_time:

@@ -21,6 +21,7 @@ from league_analyst.domain.draft import Role, Side
 from league_analyst.domain.draft_room import DraftRoom, DraftView, Teams
 from league_analyst.infrastructure.replay_library import ReplayLibrary, SavedReplay
 from league_analyst.interface.answers import answer
+from league_analyst.interface.builds_api import BuildsApi
 from league_analyst.interface.jobs import Jobs
 from league_analyst.interface.pro_api import ProApi
 from league_analyst.interface.workspace import Workspace
@@ -53,6 +54,7 @@ class App:
                 Route("/api/jobs/{name}", answer(self.job)),
                 Route("/video/{name}", self.video),
                 *self._pro.routes,
+                *BuildsApi(self._workspace).routes,
                 Mount("/icons", icons),
                 Mount("/", StaticFiles(directory=PAGES, html=True)),
             ],
