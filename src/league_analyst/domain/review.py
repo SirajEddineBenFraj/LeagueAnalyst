@@ -96,8 +96,9 @@ class NumbersRule:
                     side,
                     Verdict.QUESTIONABLE,
                     span,
-                    f"Fought {ours}v{theirs} near {presence.place}",
-                    f"The minimap showed {ours} of them against {theirs}. {ending}: {score}.",
+                    f"Fought outnumbered near {presence.place}",
+                    f"The minimap showed {ours} of them against at least {theirs}. "
+                    f"{ending}: {score}.",
                     "Back off or stall until teammates arrive, or take something on the other "
                     "side of the map while the enemy is grouped.",
                 )
@@ -105,8 +106,9 @@ class NumbersRule:
                     side.opponent,
                     Verdict.GOOD,
                     span,
-                    f"Fought {theirs}v{ours} near {presence.place}",
-                    f"They brought {theirs} against {ours} before committing.",
+                    f"Fought with more people near {presence.place}",
+                    f"The minimap showed at least {theirs} of them against {ours} "
+                    "before it started.",
                     "Keep looking for these fights: the numbers were on their side.",
                 )
 
