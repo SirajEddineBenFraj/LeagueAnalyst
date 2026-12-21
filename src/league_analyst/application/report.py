@@ -13,6 +13,7 @@ from league_analyst.domain.players import Death, PlayerReport, PlayerResult, adv
 from league_analyst.domain.review import Finding, Game, review_game
 from league_analyst.domain.timeline import Snapshot
 from league_analyst.domain.turning_points import Breakdown, Moment, break_down, find_moments
+from league_analyst.domain.vod import Vod
 from league_analyst.domain.win_probability import WinProbability
 
 
@@ -27,6 +28,9 @@ class Recording:
     results: tuple[PlayerResult, ...] = ()
     bans: Mapping[Side, tuple[str, ...]] = field(default_factory=dict)
     video: str | None = None
+    """A video file on this computer."""
+    vod: Vod | None = None
+    """An official broadcast."""
     note: str | None = None
     """Why something is missing, for the person reading the report."""
 
@@ -47,6 +51,7 @@ class LogEntry:
 @dataclass(frozen=True)
 class GameReport:
     video: str | None
+    vod: Vod | None
     note: str | None
     winner: Side | None
     draft: DraftReport
@@ -68,6 +73,7 @@ def build_report(recording: Recording, knowledge: Knowledge) -> GameReport:
     moments = find_moments(timeline, game.events, win) if timeline else ()
     return GameReport(
         video=recording.video,
+        vod=recording.vod,
         note=recording.note,
         winner=next((p.side for p in recording.results if p.won), None),
         draft=evaluate_draft(recording.draft, knowledge.history, knowledge.draft_model),

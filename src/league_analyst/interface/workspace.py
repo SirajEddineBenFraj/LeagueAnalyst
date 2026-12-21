@@ -6,6 +6,7 @@ from importlib.util import find_spec
 from pathlib import Path
 
 from league_analyst.application.report import GameReport
+from league_analyst.application.review_pro import ReviewProGame
 from league_analyst.application.review_replay import ReviewReplay
 from league_analyst.application.review_vod import ReviewVod
 from league_analyst.application.train import Knowledge, TrainModels
@@ -13,8 +14,11 @@ from league_analyst.infrastructure.broadcast_reader import BroadcastReader
 from league_analyst.infrastructure.champions import ChampionCatalog
 from league_analyst.infrastructure.json_store import JsonStore
 from league_analyst.infrastructure.layout import BroadcastLayout
+from league_analyst.infrastructure.leaguepedia import Leaguepedia
 from league_analyst.infrastructure.minimap_detector import ChampionLocator, NoLocator, YoloLocator
 from league_analyst.infrastructure.oracles_elixir import OraclesElixirHistory
+from league_analyst.infrastructure.pro_library import ProLibrary
+from league_analyst.infrastructure.pro_reader import LeaguepediaReader
 from league_analyst.infrastructure.replay_reader import RoflReader
 from league_analyst.infrastructure.riot_api import RiotMatches, load_key
 from league_analyst.infrastructure.sklearn_fitter import SklearnFitter
@@ -46,9 +50,21 @@ class Workspace:
     def knowledge(self) -> JsonStore[Knowledge]:
         return JsonStore(Knowledge, self.knowledge_file)
 
+    def match_history(self) -> OraclesElixirHistory:
+        return OraclesElixirHistory(sorted(self.match_data.glob("*.csv")))
+
     def train_models(self) -> TrainModels:
-        history = OraclesElixirHistory(sorted(self.match_data.glob("*.csv")))
+        history = self.match_history()
         return TrainModels(history, history, SklearnFitter())
+
+    def pro_library(self) -> ProLibrary:
+        return ProLibrary(self.root / "data" / "pro-games.sqlite")
+
+    def wiki(self) -> Leaguepedia:
+        return Leaguepedia(self.root / "data" / "pro")
+
+    def review_pro(self, knowledge: Knowledge) -> ReviewProGame:
+        return ReviewProGame(LeaguepediaReader(self.wiki(), self.catalog()), knowledge)
 
     @property
     def uploads(self) -> Path:

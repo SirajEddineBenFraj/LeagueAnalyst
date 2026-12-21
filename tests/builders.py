@@ -58,20 +58,25 @@ def write_oracles_elixir(path: Path, matches: list[Match]) -> None:
     stats = [f"golddiffat{minute}" for minute in (10, 15, 20, 25)]
     fields = ["gameid", "date", "side", "position", "teamname", "playername", "champion", "result"]
     numbers = {"gamelength": 1800, "total cs": 240, "totalgold": 12000, "dpm": 500, "vspm": 1}
-    numbers["deaths"] = 3
+    numbers |= {"deaths": 3, "game": 1, "patch": 16.24, "teamkills": 12}
+    names = {"league": "LCK"} | {f"ban{number}": f"X{number}" for number in range(1, 6)}
     with path.open("w", newline="", encoding="utf-8") as file:
-        writer = csv.DictWriter(file, [*fields, *stats, *numbers])
+        writer = csv.DictWriter(file, [*fields, *stats, *numbers, *names])
         writer.writeheader()
         for game in matches:
             for side in Side:
                 picked = game.draft.side(side)
-                shared = numbers | {
-                    "gameid": game.game_id,
-                    "date": f"{game.played_at:%Y-%m-%d %H:%M:%S}",
-                    "side": side.title(),
-                    "teamname": picked.team,
-                    "result": int(game.blue_won == (side is Side.BLUE)),
-                }
+                shared = (
+                    numbers
+                    | names
+                    | {
+                        "gameid": game.game_id,
+                        "date": f"{game.played_at:%Y-%m-%d %H:%M:%S}",
+                        "side": side.title(),
+                        "teamname": picked.team,
+                        "result": int(game.blue_won == (side is Side.BLUE)),
+                    }
+                )
                 for role, champion in picked.picks.items():
                     player = {"playername": picked.players.get(role), "champion": champion}
                     writer.writerow(shared | player | {"position": POSITIONS[role]})
