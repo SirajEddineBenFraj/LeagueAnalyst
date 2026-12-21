@@ -1,0 +1,263 @@
+"""The app's web server. It only answers this computer."""
+
+import json
+import logging
+import re
+import threading
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from pydantic import TypeAdapter
+from starlette.applications import Starlette
+from starlette.concurrency import run_in_threadpool
+from starlette.middleware import Middleware
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+from starlette.requests import Request
+from starlette.responses import FileResponse, JSONResponse, Response
+from starlette.routing import Mount, Route
+from starlette.staticfiles import StaticFiles
+
+from league_analyst.application.review_vod import ReviewRequest
+from league_analyst.application.train import Knowledge
+from league_analyst.domain.draft import Role, Side
+from league_analyst.domain.draft_room import DraftRoom, DraftView, Teams
+from league_analyst.infrastructure.replay_library import ReplayLibrary, SavedReplay
+from league_analyst.interface.workspace import Workspace
+
+logger = logging.getLogger(__name__)
+
+PAGES = Path(__file__).with_name("web")
+VIDEOS = {".mp4", ".mkv", ".webm", ".mov", ".avi"}
+OWN_REQUEST = "x-league-analyst"
+
+type Json = dict[str, Any]
+type Handler = Callable[[Request], Awaitable[Response]]
+
+
+@dataclass
+class Job:
+    """A video review running in the background."""
+
+    done: bool = False
+    error: str | None = None
+
+
+class App:
+    def __init__(self, workspace: Workspace, replay_folders: tuple[Path, ...]) -> None:
+        self._workspace = workspace
+        self._folders = (*replay_folders, workspace.uploads)
+        self._jobs: dict[str, Job] = {}
+        self._one_video_at_a_time = threading.Lock()
+        self._library: ReplayLibrary | None = None
+        self._knowledge: tuple[float, Knowledge] | None = None
+
+    def build(self) -> Starlette:
+        icons = StaticFiles(directory=self._workspace.champions, check_dir=False)
+        return Starlette(
+            routes=[
+                Route("/api/state", _answer(self.state)),
+                Route("/api/draft", _answer(self.draft), methods=["POST"]),
+                Route("/api/games/{name}", self.game),
+                Route("/api/games/{name}", _answer(self.review), methods=["POST"]),
+                Route("/api/uploads/{name}", _answer(self.upload), methods=["PUT"]),
+                Route("/api/jobs/{name}", _answer(self.job)),
+                Route("/video/{name}", self.video),
+                Mount("/icons", icons),
+                Mount("/", StaticFiles(directory=PAGES, html=True)),
+            ],
+            # Stops other websites from reaching the app through a domain that points here.
+            middleware=[
+                Middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
+            ],
+        )
+
+    async def state(self, request: Request) -> Json:
+        return await run_in_threadpool(self._state)
+
+    def _state(self) -> Json:
+        catalog = self._workspace.catalog()
+        knowledge = self._load_knowledge()
+        history = knowledge.history
+        roles = {
+            name: [r for r in Role if history.popularity.get(r, {}).get(name)]
+            for name in catalog.names.values()
+        }
+        reviewed = self._workspace.report_names()
+        return {
+            "champions": [
+                {
+                    "key": key,
+                    "name": name,
+                    "roles": sorted(roles[name], key=lambda r: -history.popularity[r][name].games),
+                    "edge": history.champion(name).value,
+                    "games": history.champion(name).games,
+                }
+                for key, name in sorted(catalog.names.items(), key=lambda item: item[1])
+            ],
+            "teams": [{"name": t, "players": p} for t, p in sorted(history.rosters.items())],
+            "accuracy": knowledge.draft_quality.accuracy,
+            "gamesLearned": history.games,
+            "hasKey": self._workspace.has_riot_key(),
+            "replays": [_summary(r, reviewed) for r in self._replays().replays()],
+            "reviewed": reviewed,
+        }
+
+    async def draft(self, request: Request) -> Json:
+        body = await request.json()
+        teams = Teams(
+            names={side: str(body["teams"][side]["name"]) for side in Side},
+            players={
+                side: {Role(r): str(p) for r, p in body["teams"][side]["players"].items()}
+                for side in Side
+            },
+            first_pick=Side(body["firstPick"]),
+            unavailable=tuple(map(str, body.get("unavailable", []))),
+        )
+        champions = [str(champion) for champion in body["champions"]]
+        knowledge = await run_in_threadpool(self._load_knowledge)
+        room = DraftRoom(knowledge.history, knowledge.draft_model)
+        view = await run_in_threadpool(room.view, teams, champions)
+        return dict(TypeAdapter(DraftView).dump_python(view, mode="json"))
+
+    async def game(self, request: Request) -> Response:
+        name = _safe(request.path_params["name"])
+        file = self._workspace.report_file(name)
+        if not file.is_file():
+            return JSONResponse({"error": "This game has not been reviewed yet"}, 404)
+        try:
+            await run_in_threadpool(self._workspace.report(name).load)
+        except ValueError:
+            problem = (
+                "This game was reviewed with another version of LeagueAnalyst. Review it again"
+            )
+            return JSONResponse({"error": problem}, 409)
+        return FileResponse(file, media_type="application/json")
+
+    async def review(self, request: Request) -> Json:
+        """Replays take a second. Videos take minutes, so those run in the background."""
+        name = request.path_params["name"]
+        path = await run_in_threadpool(self._find, name)
+        if path.suffix.lower() == ".rofl":
+            await run_in_threadpool(self._review_replay, path)
+            return {"game": path.stem, "done": True}
+        body = await request.json()
+        request_ = ReviewRequest(
+            path.resolve(),
+            teams={side: str(body["teams"][side]) for side in Side},
+            start=float(body.get("start") or 0),
+            end=float(body["end"]) if body.get("end") else None,
+        )
+        if (job := self._jobs.get(path.stem)) is None or job.done:
+            self._jobs[path.stem] = Job()
+            threading.Thread(
+                target=self._review_video, args=(path.stem, request_), daemon=True
+            ).start()
+        return {"game": path.stem, "done": False}
+
+    async def job(self, request: Request) -> Json:
+        job = self._jobs.get(request.path_params["name"])
+        if job is None:
+            raise ValueError("Nothing is running under this name")
+        return {"done": job.done, "error": job.error}
+
+    async def upload(self, request: Request) -> Json:
+        name = request.path_params["name"]
+        suffix = Path(name).suffix.lower()
+        if suffix != ".rofl" and suffix not in VIDEOS:
+            raise ValueError("Add a .rofl replay or a video file")
+        self._workspace.uploads.mkdir(parents=True, exist_ok=True)
+        target = self._workspace.uploads / f"{_safe(Path(name).stem)}{suffix}"
+        unfinished = target.with_name(target.name + ".part")
+        with unfinished.open("wb") as file:
+            async for piece in request.stream():
+                file.write(piece)
+        unfinished.replace(target)
+        return {"file": target.name, "video": suffix in VIDEOS}
+
+    async def video(self, request: Request) -> Response:
+        """Streams the video of a reviewed game, and nothing else on this computer."""
+        name = _safe(request.path_params["name"])
+        if self._workspace.report_file(name).is_file():
+            report = await run_in_threadpool(self._workspace.report(name).load)
+            if report.video and Path(report.video).is_file():
+                return FileResponse(report.video)
+        return Response(status_code=404)
+
+    def _review_replay(self, path: Path) -> None:
+        report = self._workspace.review_replay(self._load_knowledge())(path)
+        self._workspace.report(_safe(path.stem)).save(report)
+
+    def _review_video(self, name: str, request: ReviewRequest) -> None:
+        job = self._jobs[name]
+        try:
+            with self._one_video_at_a_time:
+                report = self._workspace.review_vod("worlds-2026", self._load_knowledge())(request)
+            self._workspace.report(_safe(name)).save(report)
+        except (ValueError, OSError) as error:
+            job.error = str(error)
+        except Exception:
+            logger.exception("The review of %s failed", name)
+            job.error = "Something went wrong. The terminal shows the details"
+        job.done = True
+
+    def _find(self, name: str) -> Path:
+        path = self._replays().find(name) or self._workspace.uploads / Path(name).name
+        if not path.is_file():
+            raise ValueError(f"{name} is not in your replay folder or uploads")
+        return path
+
+    def _replays(self) -> ReplayLibrary:
+        if self._library is None:
+            self._library = ReplayLibrary(self._folders, self._workspace.catalog())
+        return self._library
+
+    def _load_knowledge(self) -> Knowledge:
+        """Loaded once, and again after the models are retrained."""
+        file = self._workspace.knowledge_file
+        version = file.stat().st_mtime if file.is_file() else 0.0
+        if self._knowledge is None or self._knowledge[0] != version:
+            self._knowledge = version, self._workspace.load_knowledge()
+        return self._knowledge[1]
+
+
+def _answer(handler: Callable[[Request], Awaitable[Json]]) -> Handler:
+    """Turns results into JSON, and expected problems into messages people can act on."""
+
+    async def endpoint(request: Request) -> Response:
+        # Other websites cannot set this header, so they cannot change anything here.
+        if request.method != "GET" and OWN_REQUEST not in request.headers:
+            return JSONResponse({"error": "Only the app itself can do this"}, 403)
+        try:
+            return JSONResponse(await handler(request))
+        except (KeyError, json.JSONDecodeError):
+            return JSONResponse({"error": "Something is missing from the request"}, 400)
+        except (ValueError, OSError) as error:
+            return JSONResponse({"error": str(error)}, 400)
+
+    return endpoint
+
+
+def _summary(replay: SavedReplay, reviewed: list[str]) -> Json:
+    me = replay.me
+    return {
+        "file": replay.path.name,
+        "game": replay.path.stem,
+        "savedAt": f"{replay.saved_at:%Y-%m-%d}",
+        "minutes": round(replay.seconds / 60),
+        "reviewed": replay.path.stem in reviewed,
+        "champions": replay.champions,
+        "me": me
+        and {
+            "champion": me.champion,
+            "role": me.role,
+            "won": me.won,
+            "score": [me.kills, me.deaths, me.assists],
+        },
+    }
+
+
+def _safe(name: str) -> str:
+    """Leaves no way to point outside the folder."""
+    return re.sub(r"[^\w.\- ]", "_", Path(name).name).strip(". ") or "game"

@@ -2,11 +2,14 @@
 
 import argparse
 import logging
-import subprocess
 import sys
+import webbrowser
 from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
+from threading import Timer
+
+import uvicorn
 
 from league_analyst.application.review_vod import ReviewRequest
 from league_analyst.application.train import NotEnoughGamesError
@@ -19,6 +22,8 @@ from league_analyst.infrastructure.downloads import (
     download_match_data,
     download_minimap_detector,
 )
+from league_analyst.infrastructure.replay_library import league_folders
+from league_analyst.interface.web import App
 from league_analyst.interface.workspace import Workspace
 
 
@@ -74,8 +79,10 @@ def _parser() -> argparse.ArgumentParser:
         )
     review.set_defaults(run=_review)
 
-    dashboard = commands.add_parser("dashboard", help="open the dashboard in your browser")
-    dashboard.set_defaults(run=_dashboard)
+    app = commands.add_parser("app", help="open LeagueAnalyst in your browser")
+    app.add_argument("--port", type=int, default=8600)
+    app.add_argument("--no-browser", action="store_true", help="only start the server")
+    app.set_defaults(run=_app)
     return parser
 
 
@@ -126,10 +133,11 @@ def _draft(workspace: Workspace, options: argparse.Namespace) -> None:
 
 
 def _review(workspace: Workspace, options: argparse.Namespace) -> None:
+    knowledge = workspace.load_knowledge()
     if options.game.suffix.lower() == ".rofl":
-        report = workspace.review_replay()(options.game)
+        report = workspace.review_replay(knowledge)(options.game)
     else:
-        report = workspace.review_vod(options.layout)(_vod_request(options))
+        report = workspace.review_vod(options.layout, knowledge)(_vod_request(options))
     workspace.report(options.game.stem).save(report)
     print(_describe_draft(report.draft))
     if report.note:
@@ -150,9 +158,13 @@ def _vod_request(options: argparse.Namespace) -> ReviewRequest:
     return ReviewRequest(options.game.resolve(), teams, picks, options.start, options.end)
 
 
-def _dashboard(workspace: Workspace, options: argparse.Namespace) -> None:
-    page = Path(__file__).with_name("dashboard.py")
-    subprocess.run([sys.executable, "-m", "streamlit", "run", page], check=True)
+def _app(workspace: Workspace, options: argparse.Namespace) -> None:
+    app = App(workspace, league_folders()).build()
+    address = f"http://localhost:{options.port}"
+    print(f"LeagueAnalyst is running at {address}. Press Ctrl+C to stop it.")
+    if not options.no_browser:
+        Timer(1, webbrowser.open, [address]).start()
+    uvicorn.run(app, host="127.0.0.1", port=options.port, log_level="warning")
 
 
 def _describe_quality(quality: ModelQuality) -> str:

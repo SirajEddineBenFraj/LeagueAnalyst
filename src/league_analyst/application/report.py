@@ -9,7 +9,7 @@ from league_analyst.domain.draft_report import DraftReport, evaluate_draft
 from league_analyst.domain.events import Event, EventKind
 from league_analyst.domain.fights import FIGHT_RADIUS
 from league_analyst.domain.minimap import describe_place
-from league_analyst.domain.players import Death, PlayerReport, PlayerResult
+from league_analyst.domain.players import Death, PlayerReport, PlayerResult, advise
 from league_analyst.domain.review import Finding, Game, review_game
 from league_analyst.domain.timeline import Snapshot
 from league_analyst.domain.turning_points import Breakdown, Moment, break_down, find_moments
@@ -88,9 +88,13 @@ def build_report(recording: Recording, knowledge: Knowledge) -> GameReport:
 def _report_player(player: PlayerResult, game: Game, knowledge: Knowledge) -> PlayerReport:
     comparisons = knowledge.benchmarks.compare(player)
     if not game.timeline:
-        return PlayerReport(player, comparisons)
+        return PlayerReport(player, comparisons, advice=advise(player.role, comparisons, ()))
     kills = [event for event in game.events if event.kind is EventKind.KILL]
-    deaths = [_death(e, player, game.win) for e in kills if e.victim == player.champion]
+    deaths = sorted(
+        (_death(e, player, game.win) for e in kills if e.victim == player.champion),
+        key=lambda death: death.cost,
+        reverse=True,
+    )
     gained = sum(
         _worth(e, game.win) / (1 + len(e.assists))
         for e in kills
@@ -99,8 +103,9 @@ def _report_player(player: PlayerResult, game: Game, knowledge: Knowledge) -> Pl
     return PlayerReport(
         player,
         comparisons,
-        deaths=tuple(sorted(deaths, key=lambda death: death.cost, reverse=True)),
+        deaths=tuple(deaths),
         impact=gained - sum(death.cost for death in deaths),
+        advice=advise(player.role, comparisons, deaths),
     )
 
 

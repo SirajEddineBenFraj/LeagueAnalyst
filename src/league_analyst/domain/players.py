@@ -1,6 +1,7 @@
 """How each player did, and how that compares with professionals in the same role."""
 
 from bisect import bisect_left
+from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -91,27 +92,8 @@ class PlayerReport:
     """Costliest first."""
     impact: float | None = None
     """Win chance added by kills and assists, minus what deaths cost. None without a timeline."""
-
-    @property
-    def advice(self) -> tuple[str, ...]:
-        tips = [
-            ADVICE[c.stat].format(
-                value=c.value,
-                typical=c.typical,
-                every=1 / max(c.value, 0.01),
-                typical_every=1 / max(c.typical, 0.01),
-            )
-            for c in self.comparisons
-            if c.percentile < WEAK
-        ][:2]
-        alone = sum(death.alone for death in self.deaths)
-        if alone >= 2 and alone >= len(self.deaths) / 3:
-            tips.insert(
-                0,
-                f"{alone} of {len(self.deaths)} deaths came with no teammate near. Before you walk "
-                "somewhere dark, check who could reach you.",
-            )
-        return tuple(tips)
+    advice: tuple[str, ...] = ()
+    """What to work on first."""
 
 
 WEAK = 0.25
@@ -127,3 +109,33 @@ ADVICE = {
     Stat.DEATHS: "One death every {every:.0f} minutes. Professionals in this role die every "
     "{typical_every:.0f}.",
 }
+
+
+JUNGLE_CS = (
+    "{value:.1f} CS a minute, where professionals get {typical:.1f}. Plan the next two camps "
+    "before you leave a lane, and drop a gank that isn't there yet."
+)
+
+
+def advise(
+    role: Role, comparisons: Sequence[Comparison], deaths: Sequence[Death]
+) -> tuple[str, ...]:
+    texts = ADVICE | ({Stat.CS: JUNGLE_CS} if role is Role.JUNGLE else {})
+    tips = [
+        texts[c.stat].format(
+            value=c.value,
+            typical=c.typical,
+            every=1 / max(c.value, 0.01),
+            typical_every=1 / max(c.typical, 0.01),
+        )
+        for c in comparisons
+        if c.percentile < WEAK
+    ][:2]
+    alone = sum(death.alone for death in deaths)
+    if alone >= 2 and alone >= len(deaths) / 3:
+        tips.insert(
+            0,
+            f"{alone} of {len(deaths)} deaths came with no teammate near. Before you walk "
+            "somewhere dark, check who could reach you.",
+        )
+    return tuple(tips)
