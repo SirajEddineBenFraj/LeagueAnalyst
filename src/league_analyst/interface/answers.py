@@ -2,12 +2,14 @@
 
 import json
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 from typing import Any
 
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
 OWN_REQUEST = "x-league-analyst"
+PAGES = Path(__file__).with_name("web")
 
 
 def answer(

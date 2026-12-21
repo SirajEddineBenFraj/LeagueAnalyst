@@ -20,13 +20,13 @@ from league_analyst.application.train import Knowledge
 from league_analyst.domain.draft import Role, Side
 from league_analyst.domain.draft_room import DraftRoom, DraftView, Teams
 from league_analyst.infrastructure.replay_library import ReplayLibrary, SavedReplay
-from league_analyst.interface.answers import answer
+from league_analyst.interface.answers import PAGES, answer
 from league_analyst.interface.builds_api import BuildsApi
 from league_analyst.interface.jobs import Jobs
 from league_analyst.interface.pro_api import ProApi
+from league_analyst.interface.series_api import InvitesApi, PlansApi, RoomsApi
 from league_analyst.interface.workspace import Workspace
 
-PAGES = Path(__file__).with_name("web")
 VIDEOS = {".mp4", ".mkv", ".webm", ".mov", ".avi"}
 
 type Json = dict[str, Any]
@@ -43,6 +43,7 @@ class App:
         self._knowledge: tuple[float, Knowledge] | None = None
 
     def build(self) -> Starlette:
+        rooms = RoomsApi(lambda: set(self._workspace.catalog().names.values()))
         icons = StaticFiles(directory=self._workspace.champions, check_dir=False)
         return Starlette(
             routes=[
@@ -55,6 +56,9 @@ class App:
                 Route("/video/{name}", self.video),
                 *self._pro.routes,
                 *BuildsApi(self._workspace).routes,
+                *PlansApi(self._workspace.plans()).routes,
+                *rooms.routes,
+                *InvitesApi(self._workspace, rooms).routes,
                 Mount("/icons", icons),
                 Mount("/", StaticFiles(directory=PAGES, html=True)),
             ],
