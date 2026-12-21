@@ -1,19 +1,24 @@
 import json
+import time
 from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
+from unittest.mock import Mock
 
 import pytest
 from starlette.testclient import TestClient
 
 from league_analyst.application.report import GameReport, Recording, build_report
-from league_analyst.domain.draft import Role, Side
+from league_analyst.domain.draft import Draft, Role, Side, TeamDraft
 from league_analyst.infrastructure.champions import ChampionCatalog
-from league_analyst.interface.web import OWN_REQUEST, App
+from league_analyst.interface.answers import OWN_REQUEST
+from league_analyst.interface.web import App
 from league_analyst.interface.workspace import Workspace
 from tests.application.test_report import KNOWLEDGE, recording
 from tests.application.test_train import train
 from tests.builders import simulated_season
+from tests.domain.test_pro_games import game as pro_game
 from tests.riot_samples import CHAMPIONS, write_replay
 
 REPLAY = "EUW1-1234567890.rofl"
@@ -50,6 +55,49 @@ def test_the_app_loads_with_everything_it_needs(client: TestClient) -> None:
     state = client.get("/api/state").json()
     assert (state["hasKey"], state["replays"][0]["file"]) == (False, REPLAY)
     assert {"name": "T0", "players": {role: f"T0-{role}" for role in Role}} in state["teams"]
+
+
+def finish(client: TestClient, path: str, body: dict[str, str]) -> dict[str, Any]:
+    for _ in range(200):
+        found = dict(client.post(path, json=body, headers=OWN).json())
+        if found.get("done") or "done" not in found:
+            return found
+        time.sleep(0.02)
+    raise AssertionError("It never finished")
+
+
+def test_professional_games_can_be_searched_opened_and_compared(
+    client: TestClient, workspace: Workspace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert "train" in client.get("/api/pro").json()["error"]
+    names = [f"{role}-{n}" for role in Role for n in (1, 2)]
+    picks = {side: names[n::2] for n, side in enumerate(Side)}
+    teams = [TeamDraft(side, dict(zip(Role, picks[side], strict=True))) for side in Side]
+    workspace.pro_library().save([replace(pro_game(1), draft=Draft(*teams))])
+
+    assert client.get("/api/pro?search=lck top-1").json()["games"][0]["id"] == "G1"
+    assert client.get("/api/pro?search=nobody").json()["games"] == []
+
+    drafts = {"mine": {"top": "top-2", "mid": "mid-2"}, "theirs": {"top": "top-1"}}
+    (similar,) = client.post("/api/pro/similar", json=drafts, headers=OWN).json()["games"]
+    assert (similar["side"], similar["won"], similar["allies"]) == (
+        "red",
+        False,
+        ["top-2", "mid-2"],
+    )
+
+    wiki = Mock(match=Mock(return_value=None), videos=Mock(return_value={}))
+    monkeypatch.setattr(Workspace, "wiki", lambda self: wiki)
+    assert finish(client, "/api/pro/G1", {}) == {"game": "G1", "done": True}
+    assert "no timeline" in client.get("/api/games/G1").json()["note"]
+    assert "not in the library" in finish(client, "/api/pro/unknown", {})["error"]
+
+    (workspace.champions / "item.json").write_text('{"data": {}}', encoding="utf-8")
+    question = {"role": "top", "me": "top-1", "them": "top-2"}
+    answer = finish(client, "/api/matchups", question)
+    assert answer["error"] is None
+    assert answer["matchup"]["numbers"]["games"] == 1
+    assert answer["matchup"]["games"] == []
 
 
 def test_a_draft_updates_with_every_champion(client: TestClient) -> None:
