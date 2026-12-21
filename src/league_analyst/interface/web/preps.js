@@ -1,6 +1,6 @@
 // The opponents being prepared for, and your own team. Shared by the home page, the menu and the draft room.
 
-import { api, h, store, toast } from "./core.js";
+import { api, h, send, store, toast } from "./core.js";
 
 /** What a full preparation has, in the order a coach would do it. */
 export const STEPS = [
@@ -21,6 +21,11 @@ export async function loadPreps() {
   }
   return known;
 }
+
+export const REGIONS = ["EUW", "EUNE", "NA", "KR", "BR", "LAN", "LAS", "TR", "OCE", "JP", "RU", "ME", "SG", "TW", "VN"];
+
+/** What five Riot IDs play in ranked, and which of your champions that beats. */
+export const scoutPlayers = ({ players, region }, pools = {}) => send("scout/players", { players, region, pools });
 
 export const activeId = () => store.get("prep", null);
 export function setActive(id) {
@@ -69,7 +74,7 @@ export function inOrder(preps) {
   return Object.entries(preps).sort(([, a], [, b]) => rank(a) - rank(b));
 }
 
-export const newPrep = (opponent, day = null, length = 5) => ({ opponent, day, best_of: length, done: [], bans: [], notes: "", scrims: [], plan: null });
+export const newPrep = (opponent, day = null, length = 5) => ({ opponent, day, best_of: length, done: [], bans: [], notes: "", scrims: [], plan: null, players: {}, region: "EUW" });
 
 /** Asks who the opponent is, and starts a prep for them. */
 export function newPrepForm(state, onDone) {
@@ -115,7 +120,7 @@ export async function openPlan(id) {
     key = `plan-${id}`;
     series = {
       name: `Against ${prep.opponent}`.slice(0, 60),
-      teams: [{ name: squad?.name || "Us", players: squad?.players ?? {} }, { name: prep.opponent, players: {} }],
+      teams: [{ name: squad?.name || "Us", players: squad?.players ?? {} }, { name: prep.opponent, players: prep.players ?? {} }],
       best_of: prep.best_of, fearless: true,
       games: [{ champions: [], first_team_side: "blue", won_by_first_team: null, note: "" }],
     };

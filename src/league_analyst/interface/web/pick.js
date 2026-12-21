@@ -4,7 +4,7 @@ import { championIcon, h, itemIcon, named } from "./core.js";
 
 /**
  * `groups` are lists of { value, name, note, icon } under a heading. `onPick` gets the value, and
- * keeps the box open by returning true.
+ * keeps the box open by returning true. Gives back a function that shows changes to the groups.
  */
 export function pickBox(heading, groups, onPick) {
   const list = h("div", { class: "pick-groups" });
@@ -51,6 +51,7 @@ export function pickBox(heading, groups, onPick) {
   document.body.append(box);
   box.showModal();
   field.focus();
+  return draw;
 }
 
 export const championEntry = (champion) => ({ value: champion.name, name: champion.name, icon: () => championIcon(champion.name) });

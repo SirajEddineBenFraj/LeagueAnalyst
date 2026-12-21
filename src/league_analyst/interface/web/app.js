@@ -53,8 +53,10 @@ async function show() {
     const from = known !== "game" ? known : state?.replays.some((replay) => replay.game === rest[0]) ? "replays" : "pro";
     const on = link.dataset.page === from;
     link.classList.toggle("on", on);
-    if (on) link.setAttribute("aria-current", "page");
-    else link.removeAttribute("aria-current");
+    if (on) {
+      link.setAttribute("aria-current", "page");
+      link.scrollIntoView({ block: "nearest", inline: "center" });
+    } else link.removeAttribute("aria-current");
   }
   page.scrollTop = 0;
   try {

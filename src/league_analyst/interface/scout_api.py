@@ -1,5 +1,7 @@
 """The part of the app that prepares for an opponent."""
 
+import asyncio
+from collections.abc import Iterable
 from typing import Any
 
 from pydantic import TypeAdapter
@@ -10,7 +12,17 @@ from starlette.routing import Route
 from league_analyst.application.scout_jungler import JunglerScout
 from league_analyst.domain.draft import Role
 from league_analyst.domain.pro_games import ProGame
-from league_analyst.domain.scouting import Record, Risk, TeamScout, find_risks, matchup_table, scout
+from league_analyst.domain.scouting import (
+    PlayerScout,
+    Record,
+    Risk,
+    Target,
+    TeamScout,
+    find_risks,
+    find_targets,
+    matchup_table,
+    scout,
+)
 from league_analyst.interface.answers import answer
 from league_analyst.interface.jobs import Jobs
 from league_analyst.interface.pro_api import summary
@@ -32,6 +44,7 @@ class ScoutApi:
     @property
     def routes(self) -> list[Route]:
         return [
+            Route("/api/scout/players", answer(self.players), methods=["POST"]),
             Route("/api/scout/{team}", answer(self.scout)),
             Route("/api/scout/{team}/jungler", answer(self.jungler), methods=["POST"]),
             Route("/api/scout/{team}/risks", answer(self.risks), methods=["POST"]),
@@ -59,10 +72,35 @@ class ScoutApi:
         """For each of my champions, the ones their player likes that beat it."""
         body = await request.json()
         found = await run_in_threadpool(self._scout, request.path_params["team"])
+        return {"risks": await self._risks(found.players, body)}
+
+    async def players(self, request: Request) -> Json:
+        """The same for five Riot IDs, from their ranked games."""
+        body = await request.json()
+        names = [(Role(role), str(name)) for role, name in body["players"].items() if name]
+        if wrong := [name for _, name in names if "#" not in name]:
+            raise ValueError(
+                f"A Riot ID has a # in it, like Name#EUW. This one doesn't: {wrong[0]}"
+            )
+        ranked, region = self._workspace.ranked_players(), str(body["region"])
+        asked = [run_in_threadpool(ranked.scout, name, region, role) for role, name in names]
+        answers = await asyncio.gather(*asked)
+        found = [player for player in answers if player]
+        missing = [name for (_, name), player in zip(names, answers, strict=True) if not player]
+        return {
+            "players": TypeAdapter(list[PlayerScout]).dump_python(found, mode="json"),
+            "targets": TypeAdapter(tuple[Target, ...]).dump_python(
+                find_targets(found), mode="json"
+            ),
+            "risks": await self._risks(found, body),
+            "missing": missing,
+        }
+
+    async def _risks(self, players: Iterable[PlayerScout], body: Json) -> list[Json]:
         table = await run_in_threadpool(self._table)
         pools = {Role(role): [str(name) for name in names] for role, names in body["pools"].items()}
-        risks = TypeAdapter(list[Risk]).dump_python(find_risks(found, pools, table), mode="json")
-        return {"risks": risks}
+        risks = find_risks(players, pools, table)
+        return list(TypeAdapter(list[Risk]).dump_python(risks, mode="json"))
 
     def _scout(self, team: str) -> TeamScout:
         found = scout(team, self._library.games())

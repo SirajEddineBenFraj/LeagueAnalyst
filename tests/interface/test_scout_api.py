@@ -7,6 +7,7 @@ import pytest
 from starlette.testclient import TestClient
 
 from league_analyst.domain.draft import Role
+from league_analyst.domain.scouting import Pick, PlayerScout
 from league_analyst.interface.workspace import Workspace
 from tests.application.test_study_matchup import Source
 from tests.domain.test_scouting import played
@@ -84,3 +85,25 @@ def test_only_my_own_replays_open_in_league(
     assert (path.name, second, name) == ("EUW1-1234567890.rofl", 120, "Me")
     refused = client.post("/api/league/..%5Csecret", json=asked, headers=OWN).json()
     assert "not in your replay folder" in refused["error"]
+
+
+def test_a_team_without_pro_games_is_scouted_by_riot_id(
+    scouted: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ranked = Mock()
+    pool = (Pick("T-top", 50, 30),)
+    ranked.scout.side_effect = lambda name, region, role: (
+        PlayerScout(name, role, 200, pool, None) if name != "Gone#1" else None
+    )
+    monkeypatch.setattr(Workspace, "ranked_players", lambda self: ranked)
+    body = {"region": "EUW", "players": {"top": "Them#1", "mid": "Gone#1", "bot": ""}}
+    answer = scouted.post(
+        "/api/scout/players", json=body | {"pools": {"top": ["Gnar"]}}, headers=OWN
+    ).json()
+    assert [player["name"] for player in answer["players"]] == ["Them#1"]
+    assert (answer["missing"], answer["targets"][0]["champion"]) == (["Gone#1"], "T-top")
+    assert answer["risks"][0]["mine"] == "Gnar"
+    wrong = scouted.post(
+        "/api/scout/players", json=body | {"players": {"top": "NoTag"}, "pools": {}}, headers=OWN
+    )
+    assert "has a # in it" in wrong.json()["error"]

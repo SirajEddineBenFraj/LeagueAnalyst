@@ -37,6 +37,7 @@ from league_analyst.infrastructure.pro_library import ProLibrary
 from league_analyst.infrastructure.pro_reader import LeaguepediaReader
 from league_analyst.infrastructure.ranked_builds import RankedBuilds
 from league_analyst.infrastructure.ranked_games import ChallengerGames
+from league_analyst.infrastructure.ranked_players import RankedPlayers
 from league_analyst.infrastructure.replay_reader import RoflReader
 from league_analyst.infrastructure.riot_api import RiotMatches, load_key
 from league_analyst.infrastructure.saved_files import SavedFiles
@@ -164,6 +165,9 @@ class Workspace:
 
     def ranked_builds(self) -> RankedBuilds:
         return RankedBuilds(self.opgg())
+
+    def ranked_players(self) -> RankedPlayers:
+        return RankedPlayers(self.opgg())
 
     def pro_builds(self) -> ProBuilds:
         return ProBuilds(self.wiki(), self.root / "data" / "pro", self.items())

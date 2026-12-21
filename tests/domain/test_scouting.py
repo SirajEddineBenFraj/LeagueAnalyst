@@ -113,6 +113,6 @@ def test_warns_only_about_matchups_that_are_clearly_lost() -> None:
     games = [played(n, won=n % 3 == 0) for n in range(30)]
     them = scout("Them", games)
     assert them is not None
-    (risk,) = find_risks(them, {Role.TOP: ["Gnar", "Jax"]}, matchup_table(games))
+    (risk,) = find_risks(them.players, {Role.TOP: ["Gnar", "Jax"]}, matchup_table(games))
     assert (risk.mine, risk.theirs, risk.played, risk.record.won) == ("Gnar", "T-top", 30, 10)
-    assert find_risks(them, {Role.TOP: ["Gnar"]}, matchup_table(games[:9])) == []
+    assert find_risks(them.players, {Role.TOP: ["Gnar"]}, matchup_table(games[:9])) == []

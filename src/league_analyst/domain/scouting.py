@@ -45,7 +45,6 @@ class Pick:
     champion: str
     games: int
     won: int
-    last_played: datetime
 
 
 @dataclass(frozen=True)
@@ -138,7 +137,7 @@ def scout(team: str, games: Sequence[ProGame]) -> TeamScout | None:
         ahead=_record(ahead),
         behind=_record(behind),
         players=players,
-        targets=_targets(players),
+        targets=find_targets(players),
         insights=(),
         game_ids=tuple(game.game_id for game, _ in played),
     )
@@ -261,7 +260,6 @@ def _player(name: str, role: Role, since: datetime, games: Iterable[ProGame]) ->
             champion,
             len(entries),
             sum(game.winner is side for game, side in entries),
-            max(game.played_at for game, _ in entries),
         )
         for champion, entries in pool.items()
     ]
@@ -274,7 +272,7 @@ def _player(name: str, role: Role, since: datetime, games: Iterable[ProGame]) ->
     )
 
 
-def _targets(players: Iterable[PlayerScout]) -> tuple[Target, ...]:
+def find_targets(players: Iterable[PlayerScout]) -> tuple[Target, ...]:
     """Champions a player both plays a lot and wins with."""
     found = [
         Target(pick.champion, p.name, p.role, pick.games, pick.won, pick.games / p.games)
@@ -303,14 +301,14 @@ class Risk:
 
 
 def find_risks(
-    found: TeamScout,
+    players: Iterable[PlayerScout],
     pools: Mapping[Role, Sequence[str]],
     table: Mapping[tuple[Role, str, str], Record],
 ) -> list[Risk]:
     """The champions they play most come first."""
     risks = [
         Risk(player.role, mine, pick.champion, player.name, pick.games, record)
-        for player in found.players
+        for player in players
         for mine in pools.get(player.role, ())
         for pick in player.pool
         if (record := table.get((player.role, mine, pick.champion)))

@@ -48,9 +48,12 @@ class Prep:
     scrims: tuple[Scrim, ...] = ()
     plan: str | None = None
     """The draft plan made for this match."""
+    players: dict[Role, str] = field(default_factory=dict)
+    """Their Riot IDs, for a team without professional games."""
+    region: str = "EUW"
 
     def __post_init__(self) -> None:
-        _check(self.opponent)
+        _check(self.opponent, self.region, *self.players.values())
         if self.best_of not in LENGTHS:
             raise ValueError("A match is a best of 1, 3 or 5")
         if len(self.notes) > LONGEST_NOTE or len(self.scrims) > MOST_ENTRIES:

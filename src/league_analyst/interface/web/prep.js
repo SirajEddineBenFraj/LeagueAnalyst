@@ -4,7 +4,7 @@ import { api, championIcon, choices, h, loading, percent, points, ROLES, roleIco
 import { clearView } from "./clear.js";
 import { settle } from "./fx.js";
 import { championEntry, pickBox } from "./pick.js";
-import { deletePrep, inOrder, loadPreps, newPrep, newPrepForm, openPlan, savePrep, setActive, STEPS, whenText } from "./preps.js";
+import { deletePrep, inOrder, loadPreps, newPrep, newPrepForm, openPlan, REGIONS, savePrep, scoutPlayers, setActive, STEPS, whenText } from "./preps.js";
 import { proGame } from "./pro.js";
 
 const CHECK_EVERY = 1200;
@@ -102,7 +102,7 @@ export function prepPage(page, state, [id, opponent]) {
             "section",
             { class: "tile" },
             h("header", {}, roleIcon(player.role), h("strong", {}, player.name), player.gold_at_15 !== null && h("b", { class: player.gold_at_15 >= 0 ? "up" : "down", title: "Gold against their lane at 15 minutes, on average" }, `${player.gold_at_15 >= 0 ? "+" : "−"}${Math.abs(Math.round(player.gold_at_15))}`)),
-            h("small", {}, `${player.games} games, ${player.pool.length} champions`),
+            h("small", {}, scouted.ranked ? `${player.games} ranked games this season` : `${player.games} games, ${player.pool.length} champions`),
             h(
               "ul",
               {},
@@ -135,7 +135,7 @@ export function prepPage(page, state, [id, opponent]) {
         }).filter(Boolean),
       );
       if (!insights.length) findings.replaceChildren(h("p", { class: "soft" }, "Nothing stands out yet. With more games, clear habits appear here."));
-      const counted = (name, list) => h("div", {}, h("h3", {}, name), h("div", {}, list.map(([champion, count]) => h("span", { title: `${champion}: ${count} of ${record.games} games` }, championIcon(champion, { title: null }), h("b", {}, count)))));
+      const counted = (name, list) => h("div", {}, h("h3", {}, name), h("div", {}, list.slice(0, 7).map(([champion, count]) => h("span", { title: `${champion}: ${count} of ${record.games} games` }, championIcon(champion, { title: null }), h("b", {}, count)))));
       habits.replaceChildren(counted("They ban", own), counted("Others ban against them", against), counted("They pick first", opening));
       habits.hidden = false;
       const lost = latest.filter((game) => game.teams[game.winner].name !== prep().opponent);
@@ -143,15 +143,43 @@ export function prepPage(page, state, [id, opponent]) {
       settle(findings.querySelectorAll("li"));
     }
 
-    async function drawRisks() {
-      const pools = squad?.pools ?? {};
+    const pools = squad?.pools ?? {};
+    function drawRisks(found) {
       if (!Object.values(pools).some((pool) => pool.length)) return risks.replaceChildren(h("p", { class: "soft" }, "Add your players' champions in ", h("a", { href: "#/team" }, "My team"), ", and this shows where they have the answer."));
-      const { risks: found } = await send(`scout/${encodeURIComponent(prep().opponent)}/risks`, { pools });
       risks.replaceChildren(
         found.length
           ? h("ul", { class: "risks" }, found.slice(0, 8).map((risk) => h("li", {}, h("a", { href: `#/matchup/${risk.role}/${encodeURIComponent(risk.mine)}/${encodeURIComponent(risk.theirs)}`, title: "Study this matchup" }, roleIcon(risk.role), championIcon(risk.mine), h("span", {}, `${risk.mine} into ${risk.theirs}`, h("small", {}, `${risk.player} played it ${risk.played} times. ${risk.mine} won ${risk.record.won} of ${risk.record.games} in pro play.`)), championIcon(risk.theirs)))))
           : h("p", { class: "soft" }, "None of your champions has a clear problem with what they play."),
       );
+    }
+
+    /** For teams without professional games: their Riot IDs lead to their ranked champions. */
+    function playersForm() {
+      const known = prep().players ?? {};
+      return h(
+        "form",
+        { class: "tile stack their-players", onsubmit: (event) => { event.preventDefault(); scoutThem(); } },
+        h("h2", {}, "Who are their players?"),
+        h("p", { class: "soft" }, `${title(prep().opponent)} has no games in the pro library. With their Riot IDs, OP.GG says what each of them plays in ranked this season.`),
+        h("div", {}, ROLES.map((role) => h("label", {}, roleIcon(role), h("input", { name: role, value: known[role] ?? "", placeholder: "Name#TAG", "aria-label": `${title(role)} player`, maxlength: 40, onchange: (event) => change({ players: { ...prep().players, [role]: event.target.value.trim() } }) })))),
+        h("div", { class: "bar-row" }, h("select", { "aria-label": "Server", onchange: (event) => change({ region: event.target.value }) }, REGIONS.map((name) => h("option", { selected: name === (prep().region ?? "EUW") }, name))), h("button", { class: "primary" }, "Scout them")),
+      );
+    }
+
+    async function scoutThem() {
+      players.replaceChildren(loading("Asking OP.GG about their ranked games"));
+      try {
+        const answer = await scoutPlayers(prep(), pools);
+        if (gone) return;
+        scouted = { ...answer, ranked: true };
+        drawPlayers();
+        drawBans();
+        drawRisks(answer.risks);
+        if (answer.missing.length) toast(`OP.GG has no ranked games this season for ${answer.missing.join(", ")}`);
+      } catch (error) {
+        players.replaceChildren();
+        toast(error.message);
+      }
     }
 
     async function watchJungler() {
@@ -231,7 +259,6 @@ export function prepPage(page, state, [id, opponent]) {
     );
     drawSteps();
     drawBans();
-    drawRisks().catch(() => risks.replaceChildren(h("p", { class: "soft" }, "This needs an opponent from the pro library.")));
 
     api("plays").then(({ plays: saved }) => {
       const mine = Object.entries(saved).filter(([, play]) => play.opponent === prep().opponent);
@@ -245,11 +272,14 @@ export function prepPage(page, state, [id, opponent]) {
         drawScout(answer.latest);
         drawPlayers();
         drawBans();
+        send(`scout/${encodeURIComponent(prep().opponent)}/risks`, { pools }).then((found) => drawRisks(found.risks));
         watchJungler();
       })
       .catch(() => {
-        findings.replaceChildren(h("p", { class: "hint" }, `${title(prep().opponent)} is not in the pro library, so there is nothing to scout automatically. Bans, drafts, plays, scrims and notes all work.`));
+        findings.replaceChildren(playersForm());
         games.parentNode.hidden = true;
+        risks.replaceChildren(h("p", { class: "soft" }, "Add their players above to see this."));
+        if (Object.values(prep().players ?? {}).some(Boolean)) scoutThem();
       });
   }
 }
