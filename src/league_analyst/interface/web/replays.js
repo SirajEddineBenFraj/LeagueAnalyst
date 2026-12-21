@@ -1,6 +1,6 @@
 import { refresh } from "./app.js";
 import { api, championIcon, h, loading, percent, roleIcon, toast } from "./core.js";
-import { revealAll } from "./fx.js";
+import { settle } from "./fx.js";
 
 const VIDEO = /\.(mp4|mkv|webm|mov|avi)$/i;
 
@@ -100,7 +100,7 @@ export function replaysPage(page, state) {
     h(
       "div",
       { class: "page" },
-      h("header", {}, h("h1", { class: "big melt" }, "My games"), h("p", {}, mine.length > 0 ? `${mine.length} of your games found on this computer, ${percent(won / mine.length)} won.` : "Replays you save in the League client appear here.")),
+      h("header", {}, h("h1", { class: "big" }, "My games"), h("p", {}, mine.length > 0 ? `${mine.length} of your games found on this computer, ${percent(won / mine.length)} won.` : "Replays you save in the League client appear here.")),
       drop,
       picker,
       !state.hasKey &&
@@ -108,5 +108,5 @@ export function replaysPage(page, state) {
       h("div", { class: "list dim" }, others.map((game) => item({ game })), state.replays.map((replay) => item(replay))),
     ),
   );
-  revealAll([...page.querySelectorAll(".replay")].slice(0, 14));
+  settle([...page.querySelectorAll(".replay")].slice(0, 14));
 }

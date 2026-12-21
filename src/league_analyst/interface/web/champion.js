@@ -1,8 +1,8 @@
 // One champion: how the best players build it, what changes against an opponent, and what to buy now.
 
 import { api, art, championField, championIcon, choices, h, loading, percent, ROLES, roleIcon, send, store } from "./core.js";
-import { count, reveal, revealAll } from "./fx.js";
-import { best, buildPath, item, items, loadItems, runes, skills, spells, winRate } from "./plan.js";
+import { count, reveal, settle } from "./fx.js";
+import { best, buildPath, item, items, loadItems, runes, skills, spells, styleOf, winRate } from "./plan.js";
 
 export function championPage(page, state, [role, me, them]) {
   const last = store.get("champion", ["jungle", "Lee Sin", null]);
@@ -20,7 +20,7 @@ export function championPage(page, state, [role, me, them]) {
       "div",
       { class: "page" },
       h("div", { class: "bar-row" }, choices("Role", ROLES.map((r) => [r, roleIcon(r)]), role, (next) => go(next, me, null)), championField("Champion", state.champions, me, (name) => go(state.champions.find((c) => c.name === name).roles[0] ?? role, name, null))),
-      h("header", { class: "hero" }, art(me, "plain", { class: "art lit" }), h("h1", { class: "melt" }, me), figures),
+      h("header", { class: "hero" }, art(me, "plain", { class: "art lit" }), h("h1", {}, me), figures),
       body,
     ),
   );
@@ -66,7 +66,7 @@ export function championPage(page, state, [role, me, them]) {
           "div",
           { class: "stack" },
           h("div", { class: "bar-row" }, h("h2", {}, them ? "Your plan into" : "Plan for an opponent"), championField("Pick an opponent", state.champions.filter((c) => c.roles.includes(role) && c.name !== me), them, (name) => name !== me && go(role, me, name)), them && h("button", { onclick: () => go(role, me, null) }, "Any opponent"), them && h("a", { class: "button", href: `#/matchup/${[role, me, them].map(encodeURIComponent).join("/")}` }, "Watch this matchup")),
-          matchup?.lane_winner && h("p", { style: "font-size:17px" }, `${matchup.lane_winner} usually wins the lane${matchup.solo_kill_winner ? `, and ${matchup.solo_kill_winner} gets more solo kills` : ""}.${matchup.style ? ` Play it ${matchup.style}.` : ""}${matchup.tip ? ` ${matchup.tip}` : ""}`),
+          matchup?.lane_winner && h("p", { style: "font-size:17px" }, `${matchup.lane_winner} usually wins the lane${matchup.solo_kill_winner ? `, and ${matchup.solo_kill_winner} gets more solo kills` : ""}.${styleOf(matchup)}${matchup.tip ? ` ${matchup.tip}` : ""}`),
           them && !matchup && h("p", { class: "hint" }, "There are too few ranked games of this matchup for its own build, so this is the usual one."),
           changes.length > 0 && h("div", {}, h("h2", { style: "margin-bottom:8px" }, "Change this against them"), h("ul", { class: "changes" }, changes.map((change) => h("li", {}, item(change.item), change.why)))),
           steps,
@@ -77,8 +77,8 @@ export function championPage(page, state, [role, me, them]) {
         buyBox(buildPath(build)),
       ),
     );
-    revealAll(steps.children);
-    if (changes.length) revealAll(body.querySelectorAll(".changes li"));
+    settle(steps.children);
+    if (changes.length) settle(body.querySelectorAll(".changes li"));
   }
 
   function opponents({ good_against: good, bad_against: bad }) {
@@ -106,7 +106,7 @@ export function championPage(page, state, [role, me, them]) {
   function buyBox(targets) {
     const owned = [];
     let gold = 1300, request = 0;
-    const number = h("output", { class: "grain melt" }, "1,300");
+    const number = h("output", { class: "grain" }, "1,300");
     const buys = h("div", { class: "items" });
     const text = h("p", { style: "font-size:18px;font-weight:700;line-height:1.3" });
     const waits = h("ol", { class: "thresholds" });

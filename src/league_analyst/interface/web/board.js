@@ -29,7 +29,7 @@ export const row = (side, cards) => h("section", { class: `row dim ${side}`, "ar
 /** One pick often moves the chance by less than a point, so the decimal is shown, but small. */
 function bigNumber(chance, side) {
   const [whole, decimal] = percent(chance, 1).slice(0, -1).split(".");
-  return h("b", { class: `grain melt ${side}` }, whole, h("small", {}, `.${decimal}`));
+  return h("b", { class: `grain ${side}` }, whole, h("small", {}, `.${decimal}`));
 }
 
 export function banner({ blue, red, chance, left, right, middle }) {

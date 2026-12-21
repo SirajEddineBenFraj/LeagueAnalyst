@@ -20,7 +20,7 @@ from league_analyst.application.train import Knowledge
 from league_analyst.domain.draft import Role, Side
 from league_analyst.domain.draft_room import DraftRoom, DraftView, Teams
 from league_analyst.infrastructure.replay_library import ReplayLibrary, SavedReplay
-from league_analyst.interface.answers import PAGES, answer
+from league_analyst.interface.answers import PAGES, Pages, answer
 from league_analyst.interface.builds_api import BuildsApi
 from league_analyst.interface.jobs import Jobs
 from league_analyst.interface.pro_api import ProApi
@@ -62,7 +62,7 @@ class App:
                 *rooms.routes,
                 *InvitesApi(self._workspace, rooms).routes,
                 Mount("/icons", icons),
-                Mount("/", StaticFiles(directory=PAGES, html=True)),
+                Mount("/", Pages(directory=PAGES, html=True)),
             ],
             # Stops other websites from reaching the app through a domain that points here.
             middleware=[

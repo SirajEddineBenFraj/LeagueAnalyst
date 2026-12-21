@@ -1,7 +1,7 @@
 // Tier lists: ranked and professional champions, duos, and items.
 
 import { api, art, championIcon, choices, h, itemIcon, loading, percent, ROLES, roleIcon, store, title } from "./core.js";
-import { revealAll } from "./fx.js";
+import { settle } from "./fx.js";
 import { loadItems } from "./plan.js";
 
 const KINDS = {
@@ -31,11 +31,11 @@ export function tiersPage(page, state) {
       body.replaceChildren(
         ...["S", "A", "B", "C", "D"].flatMap((tier) => {
           const entries = shown.filter((entry) => entry.tier === tier);
-          return entries.length ? [h("section", { class: "tier", "aria-label": `Tier ${tier}` }, h("b", { class: "grain melt" }, tier), h("div", { class: "dim" }, entries.map((entry) => line(entry, numbers))))] : [];
+          return entries.length ? [h("section", { class: "tier", "aria-label": `Tier ${tier}` }, h("b", { class: "grain" }, tier), h("div", {}, entries.map((entry) => line(entry, numbers))))] : [];
         }),
       );
       if (!shown.length) body.replaceChildren(h("p", { class: "soft" }, "Nothing with enough games in this role."));
-      revealAll(body.querySelectorAll(".tier"), 60);
+      settle(body.querySelectorAll(".tier > b, .ranked"), 7);
     } catch (error) {
       delete loaded[kind];
       if (mine === visit) body.replaceChildren(h("p", { class: "hint" }, error.message), h("button", { onclick: show }, "Try again"));
@@ -66,7 +66,7 @@ export function tiersPage(page, state) {
     h(
       "div",
       { class: "page" },
-      h("header", {}, h("h1", { class: "big melt" }, "What wins now"), about),
+      h("header", {}, h("h1", { class: "big" }, "What wins now"), about),
       h("div", { class: "bar-row" }, choices("List", Object.entries(KINDS).map(([key, [label]]) => [key, label]), kind, (next) => { kind = next; show(); }), choices("Role", ROLES.map((r) => [r, roleIcon(r)]), role, (next) => { role = next; show(); }), h("span", { class: "soft" }, `Patch ${title(state.patch ?? "")}`)),
       body,
     ),

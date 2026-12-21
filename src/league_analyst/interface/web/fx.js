@@ -29,12 +29,13 @@ function strip(height, solid = 0) {
   });
 }
 
+/** Like the grain of a print: only visible from close by, and never at the cost of reading. */
 const grain = (strength) =>
-  paint(120, 120, (context) => {
-    for (let y = 0; y < 120; y += 1.5)
-      for (let x = 0; x < 120; x += 1.5) {
-        context.fillStyle = `rgba(8, 9, 11, ${(Math.random() ** 2.2 * strength).toFixed(2)})`;
-        context.fillRect(x, y, 1.5, 1.5);
+  paint(180, 180, (context) => {
+    for (let y = 0; y < 180; y++)
+      for (let x = 0; x < 180; x++) {
+        context.fillStyle = `rgba(8, 9, 11, ${(Math.random() * strength).toFixed(2)})`;
+        context.fillRect(x, y, 1, 1);
       }
   });
 
@@ -42,7 +43,7 @@ const look = document.documentElement.style;
 look.setProperty("--melt", strip(48));
 look.setProperty("--melt-long", strip(120));
 look.setProperty("--wipe", strip(WIPE_EDGE, WIPE_SOLID));
-look.setProperty("--grain", grain(0.8));
+look.setProperty("--grain", grain(0.3));
 
 /** Lets something appear from the top, with an edge of pixels. */
 export function reveal(node, { delay = 0, duration = 300 } = {}) {
@@ -61,8 +62,16 @@ export function reveal(node, { delay = 0, duration = 300 } = {}) {
   }, delay + duration + 40);
 }
 
-/** Lets a list appear one after the other, quickly. */
-export const revealAll = (nodes, gap = 35) => [...nodes].forEach((node, index) => reveal(node, { delay: Math.min(index, 12) * gap, duration: 220 }));
+/** Lets a list settle into place, almost at once, with the first ones slightly ahead. */
+export function settle(nodes, gap = 12) {
+  if (calm.matches || document.hidden) return;
+  [...nodes].forEach((node, index) =>
+    node.animate(
+      { opacity: [0, 1], translate: ["0 7px", "0 0"] },
+      { duration: 210, delay: Math.min(index * gap, 160), easing: "cubic-bezier(.16,1,.3,1)", fill: "backwards" },
+    ),
+  );
+}
 
 /** Every press answers in the same frame, before anything has loaded. */
 addEventListener("pointerdown", (event) => {
