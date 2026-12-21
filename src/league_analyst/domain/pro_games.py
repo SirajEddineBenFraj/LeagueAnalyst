@@ -36,6 +36,9 @@ class ProGame:
     kills: Mapping[Side, int]
     lanes: Mapping[Role, LaneLead] = field(default_factory=dict)
     """Empty when the source has no numbers for the early game."""
+    pick_order: Mapping[Side, tuple[str, ...]] = field(default_factory=dict)
+    firsts: Mapping[str, Side] = field(default_factory=dict)
+    """Who got the first dragon, herald, tower and baron. Leaves out what nobody recorded."""
 
     @property
     def has_timeline(self) -> bool:

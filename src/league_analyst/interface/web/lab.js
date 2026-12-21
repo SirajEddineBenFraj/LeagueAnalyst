@@ -101,15 +101,17 @@ export function labPage(page, state) {
     const entries = Object.entries(known);
     const of = (test) => entries.filter(([, each]) => test(each)).sort((a, b) => a[1].name.localeCompare(b[1].name)).map(([id, each]) => itemEntry(id, each));
     const groups = [{ heading: "Finished items", entries: of((i) => i.finished) }, { heading: "Boots", entries: of((i) => i.boots) }, { heading: "Parts and starting items", entries: of((i) => !i.finished && !i.boots) }];
-    const usual = await send("builds", { champion: f.champion, role: f.role }).then(({ usual: u }) => [...u.cores, ...u.boots, ...u.popular, ...u.slots.flat()].flatMap((choice) => choice.ids), () => []);
-    const common = [...new Set(usual)].filter((id) => known[id]).map((id) => itemEntry(id, known[id]));
-    if (common.length) groups.unshift({ heading: `Usual on ${f.champion}`, entries: common });
-    pickBox(`Items for ${f.champion}`, groups, (id) => {
+    const redraw = pickBox(`Items for ${f.champion}`, groups, (id) => {
       f.items.push(id);
       draw();
       ask();
       return f.items.length < SLOTS;
     });
+    // The box is open already, so nobody waits for this.
+    const usual = await send("builds", { champion: f.champion, role: f.role }).then(({ usual: u }) => [...u.cores, ...u.boots, ...u.popular, ...u.slots.flat()].flatMap((choice) => choice.ids), () => []);
+    const common = [...new Set(usual)].filter((id) => known[id]).map((id) => itemEntry(id, known[id]));
+    if (common.length) groups.unshift({ heading: `Usual on ${f.champion}`, entries: common });
+    redraw();
   }
 
   function drawBar() {
@@ -142,7 +144,7 @@ export function labPage(page, state) {
     const game = series?.games[number];
     if (!game || game.champions.length < 20) return toast("Finish a draft in the draft room first");
     const [blue, red] = game.first_team_side === "blue" ? series.teams : [...series.teams].reverse();
-    const view = await send("draft", { champions: game.champions, unavailable: [], teams: { blue: { name: blue.name, players: {} }, red: { name: red.name, players: {} } }, firstPick: "blue" });
+    const view = await send("draft", { champions: game.champions, unavailable: [], teams: { blue: { name: blue.name, players: {} }, red: { name: red.name, players: {} } }, firstPick: game.first_pick ?? "blue" });
     for (const f of setup.fighters) f.champion = view.draft[f.side].picks[f.role] ?? f.champion;
     build();
     usual();

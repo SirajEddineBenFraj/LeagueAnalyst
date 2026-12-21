@@ -1,8 +1,14 @@
 # LeagueAnalyst
 
-Prepares and reviews League of Legends games like an analyst would: how to draft a series, how to play a matchup, what to build, which moments decided a game, and which fights were worth taking.
+Prepares and reviews League of Legends games like an analyst would: how to beat the next opponent, how to draft a series, how to play a matchup, what to build, which moments decided a game, and which fights were worth taking.
 
-![The draft room: ten champions drawn in pixels, with the live win chance between them](docs/draft-room.jpg)
+![The home page: the next opponent, how far the preparation is, and your team](docs/home.jpg)
+
+![An opponent: their record, how to beat them, their habits, and what each player picks](docs/opponent.jpg)
+
+![The draft room: ten champions with the live win chance between them](docs/draft-room.jpg)
+
+![The playbook: a dragon setup on the map, with walking times](docs/playbook.jpg)
 
 ![A matchup: K'Sante against Rumble in 948 professional games](docs/matchup.jpg)
 
@@ -63,7 +69,10 @@ Development keys last 24 hours. Reviewed games are saved, so they keep working a
 
 | | |
 |---|---|
-| **Draft room** | Plans a best of 1, 3 or 5 with fearless rules, saves every plan, and shows the win chance after every ban and pick. Press a champion for its lane plan: items, skill points, runes and what to change. |
+| **Opponents** | One page for each team you play. It reads their latest 40 professional games: how to beat them, when to be careful, what they ban, what each player picks, where their jungler goes, and which of your champions they have an answer to. Add your bans, notes, scrims and plays, and print it as a sheet. Teams without professional games are scouted from their Riot IDs. |
+| **My team** | What each of your players is ready to play. The draft room marks these champions, and the opponent's too. |
+| **Playbook** | Champions, wards, arrows and notes on the map, told in steps that play one after the other, with walking times. |
+| **Draft room** | Plans a best of 1, 3 or 5 with fearless rules and either side picking first, saves every plan, and shows the win chance after every ban and pick. Press a champion for its lane plan: items, skill points, runes and what to change. |
 | **Online drafts** | Opens a room with a link for the other team, a clock for each turn, and spectators. |
 | **Games like yours** | Finds professional games with the most champions in common with your draft, from either side. |
 | **Matchups** | How a lane or a jungle duel goes in every professional game, when each side gets stronger, and games to watch that both sides won. Junglers get their clear, and the reasons behind each move. |
@@ -71,13 +80,17 @@ Development keys last 24 hours. Reviewed games are saved, so they keep working a
 | **Tier lists** | Ranked and professional champions, duos and items, how much each item adds, and your own lists by drag and drop. |
 | **Pro games** | 21,000 professional games. Open one to watch its official broadcast with every turning point marked and explained. |
 | **Fights** | The odds of every fight before it started, and what would have helped. In the fight lab, set up two full teams with exact items, levels, health and teleports, and drag them on the map. |
-| **My games** | Lists the replays on your computer, knows which player is you, compares everyone with professionals, and opens any `.rofl` file or tournament video. |
+| **My games** | Lists the replays on your computer, knows which player is you, compares everyone with professionals, and opens any `.rofl` file or tournament video. **Watch in League** plays your replay in the game itself, at the same moment and with the camera on you. |
 
 Press Ctrl K to search for everything. A search like `vi xin` opens that matchup.
 
 Everything also works from the command line: `league-analyst draft`, `league-analyst review game.rofl`, and `league-analyst review vods\game.mp4 --teams "Gen.G" "Bilibili Gaming" --start 0:55:00 --end 1:35:00`. Blue side comes first.
 
 **No video at hand?** Make a demo match with `python -m tests.synthetic_vod vods/demo.webm` (after `pip install -e ".[dev]"`).
+
+### Watch your replays in League
+
+The **Watch in League** button needs one line in League's settings. Close League, open `Config\game.cfg` in your League of Legends folder, and add `EnableReplayApi=1` under `[General]`. League only plays replays of the current patch.
 
 ### Draft against someone online
 
@@ -109,6 +122,9 @@ Measured on professional games from 2025 and 2026 that the models had never seen
 - **It learned from professional games.** In solo queue, leads are lost more often, so a real win chance is closer to even than the one shown.
 - **"Questionable" is not "wrong".** Nobody's voice chat, cooldowns or plans are in the data.
 - **"Master and above" is about the top 1% of players.** Builds against one opponent use every rank, because there would be too few games otherwise.
+- **An opponent's habits are only stated when luck can't explain them.** "They ban Orianna in 35% of drafts, others in 15%" is a habit. A champion everybody bans is not. Ban targets are the champions a player both picks often and wins with.
+- **"They have the answer" means your champion clearly loses that lane matchup in professional games.** With few games, nothing is shown.
+- **Walking times in the playbook are estimates:** a straight line plus a fifth, at normal speed with boots.
 - **A matchup's timings come from eight watched games.** A pattern is only stated when at least three quarters of them agree.
 - **Tier lists show what wins, not why.** Late items look better than they are, because teams that are ahead reach them more often.
 - **Broadcast times can be off by a few seconds.** Two buttons under the video correct it. A broadcast also chooses what to show, so a lane is not always on screen.
@@ -132,7 +148,7 @@ Each broadcast puts its numbers in different places. Copy [layouts/worlds-2026.j
 - Match data by [Oracle's Elixir](https://oracleselixir.com), compiled by Tim Sevenhuysen.
 - Minimap detector by [boboyes](https://huggingface.co/boboyes/leagueoflegends-minimap-detection), CC BY-NC 4.0: non-commercial use only. It runs on [Ultralytics](https://github.com/ultralytics/ultralytics), which is AGPL-3.0. Both are optional and are not part of this repository.
 - Professional game data and broadcast links from [Leaguepedia](https://lol.fandom.com), under CC BY-SA 3.0. Broadcasts play in YouTube's own player and are never downloaded.
-- Ranked builds and tier lists from [OP.GG](https://op.gg).
+- Ranked builds, tier lists and player pools from [OP.GG](https://op.gg).
 - Champion names, icons and art, and the map, from Riot's Data Dragon.
 
 LeagueAnalyst isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games and all associated properties are trademarks or registered trademarks of Riot Games, Inc.

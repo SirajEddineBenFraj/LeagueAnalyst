@@ -2,6 +2,7 @@
 
 import re
 import threading
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -19,8 +20,10 @@ from league_analyst.application.review_vod import ReviewRequest
 from league_analyst.application.train import Knowledge
 from league_analyst.domain.draft import Role, Side
 from league_analyst.domain.draft_room import DraftRoom, DraftView, Teams
+from league_analyst.domain.prep import Play, Prep, Squad
 from league_analyst.domain.series import Series
 from league_analyst.domain.tier_list import TierList
+from league_analyst.infrastructure.league_client import ReplayPlayer
 from league_analyst.infrastructure.replay_library import ReplayLibrary, SavedReplay
 from league_analyst.interface.answers import PAGES, Pages, answer
 from league_analyst.interface.builds_api import BuildsApi
@@ -28,6 +31,7 @@ from league_analyst.interface.fights_api import FightsApi
 from league_analyst.interface.jobs import Jobs
 from league_analyst.interface.pro_api import ProApi
 from league_analyst.interface.saved_api import SavedApi
+from league_analyst.interface.scout_api import ScoutApi
 from league_analyst.interface.series_api import InvitesApi, RoomsApi, show_series
 from league_analyst.interface.videos_api import VideosApi
 from league_analyst.interface.workspace import Workspace
@@ -48,6 +52,7 @@ class App:
         self._knowledge: tuple[float, Knowledge] | None = None
 
     def build(self) -> Starlette:
+        files = self._workspace
         rooms = RoomsApi(lambda: self._workspace.catalog().names)
         icons = StaticFiles(directory=self._workspace.champions, check_dir=False)
         return Starlette(
@@ -63,7 +68,12 @@ class App:
                 *BuildsApi(self._workspace).routes,
                 *FightsApi(self._workspace).routes,
                 *SavedApi("plans", Series, self._workspace.plans(), show_series).routes,
-                *SavedApi("tierlists", TierList, self._workspace.tier_lists(), _show_list).routes,
+                *SavedApi("tierlists", TierList, files.tier_lists(), _show(TierList)).routes,
+                *SavedApi("preps", Prep, files.preps(), _show(Prep)).routes,
+                *SavedApi("squads", Squad, files.squads(), _show(Squad)).routes,
+                *SavedApi("plays", Play, files.plays(), _show(Play)).routes,
+                *ScoutApi(files, self._jobs).routes,
+                Route("/api/league/{name}", answer(self.watch_in_league), methods=["POST"]),
                 *VideosApi(self._workspace).routes,
                 *rooms.routes,
                 *InvitesApi(self._workspace, rooms).routes,
@@ -197,6 +207,16 @@ class App:
                 return FileResponse(report.video)
         return Response(status_code=404)
 
+    async def watch_in_league(self, request: Request) -> Json:
+        """Opens one of the user's own replays in League, at a moment and on a player."""
+        path = await run_in_threadpool(self._find, f"{request.path_params['name']}.rofl")
+        body = await request.json()
+        name = path.stem
+        player = str(body["player"]) if body.get("player") else None
+        second = float(body.get("second", 0))
+        self._jobs.start(f"league {name}", lambda: ReplayPlayer().watch(path, second, player))
+        return {"job": f"league {name}"}
+
     def _review_replay(self, path: Path) -> None:
         report = self._workspace.review_replay(self._load_knowledge())(path)
         self._workspace.report(_safe(path.stem)).save(report)
@@ -226,8 +246,9 @@ class App:
         return self._knowledge[1]
 
 
-def _show_list(tier_list: TierList) -> Json:
-    return dict(TypeAdapter(TierList).dump_python(tier_list, mode="json"))
+def _show[T](kind: type[T]) -> Callable[[T], Json]:
+    adapter = TypeAdapter(kind)
+    return lambda thing: dict(adapter.dump_python(thing, mode="json"))
 
 
 def _summary(replay: SavedReplay, reviewed: list[str]) -> Json:

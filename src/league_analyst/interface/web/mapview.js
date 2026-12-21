@@ -279,6 +279,7 @@ export function mapView(game, teams, mine, name) {
 
   return {
     node,
+    clock: () => clock,
     seek(second) {
       seek(second);
       if (video) play(true);

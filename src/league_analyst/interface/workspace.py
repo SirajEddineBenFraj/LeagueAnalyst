@@ -11,10 +11,12 @@ from league_analyst.application.report import GameReport
 from league_analyst.application.review_pro import ReviewProGame
 from league_analyst.application.review_replay import ReviewReplay
 from league_analyst.application.review_vod import ReviewVod
+from league_analyst.application.scout_jungler import ScoutJungler
 from league_analyst.application.study_matchup import StudyMatchup
 from league_analyst.application.train import Knowledge, TrainModels
 from league_analyst.domain.engagement import FightJudge, FightKnowledge
 from league_analyst.domain.items import Item
+from league_analyst.domain.prep import Play, Prep, Squad
 from league_analyst.domain.pro_games import ProGame
 from league_analyst.domain.series import Series
 from league_analyst.domain.stats import Armory
@@ -35,6 +37,7 @@ from league_analyst.infrastructure.pro_library import ProLibrary
 from league_analyst.infrastructure.pro_reader import LeaguepediaReader
 from league_analyst.infrastructure.ranked_builds import RankedBuilds
 from league_analyst.infrastructure.ranked_games import ChallengerGames
+from league_analyst.infrastructure.ranked_players import RankedPlayers
 from league_analyst.infrastructure.replay_reader import RoflReader
 from league_analyst.infrastructure.riot_api import RiotMatches, load_key
 from league_analyst.infrastructure.saved_files import SavedFiles
@@ -145,6 +148,15 @@ class Workspace:
     def plans(self) -> SavedFiles[Series]:
         return SavedFiles(Series, self.root / "data" / "plans")
 
+    def preps(self) -> SavedFiles[Prep]:
+        return SavedFiles(Prep, self.root / "data" / "preps")
+
+    def squads(self) -> SavedFiles[Squad]:
+        return SavedFiles(Squad, self.root / "data" / "squads")
+
+    def plays(self) -> SavedFiles[Play]:
+        return SavedFiles(Play, self.root / "data" / "plays")
+
     def tier_lists(self) -> SavedFiles[TierList]:
         return SavedFiles(TierList, self.root / "data" / "tier-lists")
 
@@ -154,16 +166,24 @@ class Workspace:
     def ranked_builds(self) -> RankedBuilds:
         return RankedBuilds(self.opgg())
 
+    def ranked_players(self) -> RankedPlayers:
+        return RankedPlayers(self.opgg())
+
     def pro_builds(self) -> ProBuilds:
         return ProBuilds(self.wiki(), self.root / "data" / "pro", self.items())
 
     def items(self) -> Mapping[int, Item]:
         return load_items(self.champions / "item.json")
 
+    def lanes(self) -> RecordedLanes:
+        return RecordedLanes(self.wiki(), self.riot(), self.catalog(), self.items())
+
+    def scout_jungler(self, library: Sequence[ProGame]) -> ScoutJungler:
+        return ScoutJungler(library, self.lanes())
+
     def study_matchup(self, library: Sequence[ProGame]) -> StudyMatchup:
-        lanes = RecordedLanes(self.wiki(), self.riot(), self.catalog(), self.items())
         ranked = ChallengerGames(self.opgg(), self.riot(), self.catalog())
-        return StudyMatchup(library, lanes, ranked)
+        return StudyMatchup(library, self.lanes(), ranked)
 
     @property
     def riot_key(self) -> Path:

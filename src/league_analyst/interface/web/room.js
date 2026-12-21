@@ -1,7 +1,7 @@
 // An online draft, as both teams and spectators see it. It only talks to the room, never to the app.
 
 import { card, row } from "./board.js";
-import { api, championIcon, choices, h, learnChampions, loading, title, toast } from "./core.js";
+import { api, championIcon, choices, h, learnChampions, loading, named, title, toast } from "./core.js";
 import { reveal } from "./fx.js";
 
 const [name, key] = location.hash.slice(1).split("/");
@@ -9,8 +9,8 @@ const ask = (path, options = {}) => api(path, { root: "/", seat: key, ...options
 const act = (action, json = {}) => ask(`rooms/${name}/${action}`, { method: "POST", json }).then(draw).catch((error) => toast(error.message));
 const BANS = [0, 1, 2, 3, 4, 5, 12, 13, 14, 15];
 const PICKS = [6, 7, 8, 9, 10, 11, 16, 17, 18, 19];
-const FIRST_PICK = "BRRBBRRBBR";
-const FIRST_BANS = "BRBRBRRBRB";
+const PICK_TURNS = "FSSFFSSFFS";
+const BAN_TURNS = "FSFSFSSFSF";
 const PLACES = ["Pick 1", "Pick 2", "Pick 3", "Pick 4", "Pick 5"];
 
 let champions = [], state = null, chosen = null, search = "", received = 0, seen = 0;
@@ -23,7 +23,8 @@ const field = h("input", { type: "search", placeholder: "Search champions", "ari
 const lock = h("button", { class: "primary", style: "min-height:64px;font-size:20px", onclick: () => chosen && act("lock", { champion: chosen }) }, "Lock in");
 document.body.append(h("div", { class: "room-page" }, top, h("div", { class: "draft" }, board, panel)));
 
-const sideOf = (letters, side) => [...letters].map((letter, i) => (letter === side[0].toUpperCase() ? i : -1)).filter((i) => i >= 0);
+/** The turns of one side. F is the team that picks first. */
+const turnsOf = (letters, first) => [...letters].map((letter, i) => ((letter === "F") === first ? i : -1)).filter((i) => i >= 0);
 
 function draw(next) {
   if (state && next.version < state.version) return;
@@ -35,6 +36,7 @@ function draw(next) {
   if (game.champions.length !== before) chosen = null;
   const teamOn = (side) => series.teams[(game.first_team_side === "blue") === (side === "blue") ? 0 : 1];
   const mine = turn && turn.seat === seat;
+  const first = game.first_pick;
 
   top.replaceChildren(
     h("h1", {}, series.name),
@@ -44,7 +46,7 @@ function draw(next) {
   );
 
   const cards = (side) =>
-    sideOf(FIRST_PICK, side).map((slot, i) => {
+    turnsOf(PICK_TURNS, side === first).map((slot, i) => {
       const at = PICKS[slot];
       const active = turn?.action === "pick" && game.champions.length === at;
       const champion = game.champions[at] ?? (active ? hovered : null);
@@ -59,7 +61,7 @@ function draw(next) {
       return node;
     });
   const bans = (side) =>
-    h("div", { class: "bans" }, sideOf(FIRST_BANS, side).map((slot) => {
+    h("div", { class: "bans" }, turnsOf(BAN_TURNS, side === first).map((slot) => {
       const at = BANS[slot];
       const active = turn?.action === "ban" && game.champions.length === at;
       const champion = game.champions[at] ?? (active ? hovered : null);
@@ -79,6 +81,7 @@ function draw(next) {
     ...[
       h("header", { class: "turn" }, h("h1", { class: turn && joined.length === 2 ? turn.side : null }, head), h("p", {}, about)),
       over && seat !== null && choices("Winner", [[true, series.teams[0].name], [false, series.teams[1].name]], null, (won) => confirm(`${series.teams[won ? 0 : 1].name} won this game?`) && act("result", { firstTeamWon: won })),
+      turn && seat !== null && !game.champions.length && choices("Who picks first", ["blue", "red"].map((side) => [side, `${title(side)} picks first`]), first, (side) => act("first", { side })),
       mine && lock,
       turn && seat !== null && field,
       turn && seat !== null && grid,
@@ -97,9 +100,8 @@ function drawGrid() {
   const mine = turn.seat === seat && state.joined.length === 2;
   lock.disabled = !mine || !chosen;
   lock.textContent = chosen ? `Lock in ${chosen}` : "Choose a champion";
-  const words = search.trim().toLowerCase();
   grid.replaceChildren(
-    ...champions.filter((c) => c.name.toLowerCase().includes(words)).map((c) =>
+    ...named(search, champions).map((c) =>
       h("button", { disabled: !mine || gone.has(c.name), title: c.name, "aria-pressed": c.name === chosen ? "true" : null, onclick: () => { chosen = c.name; act("hover", { champion: c.name }); } }, championIcon(c.name)),
     ),
   );

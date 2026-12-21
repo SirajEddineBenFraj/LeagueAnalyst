@@ -60,8 +60,9 @@ def write_oracles_elixir(path: Path, matches: list[Match]) -> None:
     numbers = {"gamelength": 1800, "total cs": 240, "totalgold": 12000, "dpm": 500, "vspm": 1}
     numbers |= {"deaths": 3, "game": 1, "patch": 16.24, "teamkills": 12}
     names = {"league": "LCK"} | {f"ban{number}": f"X{number}" for number in range(1, 6)}
+    names |= {f"pick{number}": f"P{number}" for number in range(1, 6)}
     with path.open("w", newline="", encoding="utf-8") as file:
-        writer = csv.DictWriter(file, [*fields, *stats, *numbers, *names])
+        writer = csv.DictWriter(file, [*fields, *stats, *numbers, *names, "firstdragon"])
         writer.writeheader()
         for game in matches:
             for side in Side:
@@ -75,6 +76,7 @@ def write_oracles_elixir(path: Path, matches: list[Match]) -> None:
                         "side": side.title(),
                         "teamname": picked.team,
                         "result": int(game.blue_won == (side is Side.BLUE)),
+                        "firstdragon": int(side is Side.RED),
                     }
                 )
                 for role, champion in picked.picks.items():

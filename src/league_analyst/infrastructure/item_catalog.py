@@ -3,6 +3,7 @@
 import json
 from collections.abc import Mapping
 from pathlib import Path
+from typing import Any
 
 from league_analyst.domain.items import Item
 
@@ -34,5 +35,11 @@ def load_items(file: Path, *, for_sale: bool = True) -> Mapping[int, Item]:
             **{ours: entry.get("stats", {}).get(theirs, 0) for ours, theirs in STATS.items()},
         )
         for number, entry in listing.items()
-        if not for_sale or (entry["gold"]["purchasable"] and entry["maps"].get(SUMMONERS_RIFT))
+        if not for_sale or _is_sold(int(number), entry)
     }
+
+
+def _is_sold(number: int, entry: dict[str, Any]) -> bool:
+    """Longer numbers are copies for other game modes, even when the map says otherwise."""
+    sold: bool = entry["gold"]["purchasable"] and entry["maps"].get(SUMMONERS_RIFT, False)
+    return sold and number < 10_000

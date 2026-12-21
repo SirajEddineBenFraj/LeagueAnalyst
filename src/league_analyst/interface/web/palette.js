@@ -3,9 +3,9 @@
 import { championIcon, h, title } from "./core.js";
 import { reveal } from "./fx.js";
 
-const MOST = 9;
+const MOST = 11;
 const PAGES = [
-  ["Draft room", "draft"], ["Matchups", "matchup"], ["Builds", "champion"], ["Tier lists", "tiers"],
+  ["Home", "home"], ["Opponents", "prep"], ["Draft room", "draft"], ["Playbook", "playbook"], ["My team", "team"], ["Matchups", "matchup"], ["Builds", "champion"], ["Tier lists", "tiers"],
   ["Pro games", "pro"], ["Fight lab", "fight"], ["My games", "replays"],
 ];
 
@@ -34,8 +34,8 @@ export function openPalette(state) {
         }
     for (const champion of named(all).slice(0, 5))
       found.push({ champion: champion.name, name: champion.name, note: "Build", address: `champion/${champion.roles[0]}/${enc(champion.name)}` });
-    for (const team of state.teams.filter((t) => t.name.toLowerCase().includes(all)).slice(0, 4))
-      found.push({ name: team.name, note: "Pro games", address: `pro/${enc(team.name)}` });
+    for (const team of state.teams.filter((t) => t.name.toLowerCase().includes(all)).slice(0, 3))
+      found.push({ name: team.name, note: "Prepare for them", address: `prep/new/${enc(team.name)}` }, { name: team.name, note: "Pro games", address: `pro/${enc(team.name)}` });
     for (const [name, address] of PAGES) if (name.toLowerCase().includes(all)) found.push({ name, address, note: "Page" });
     return found;
   }

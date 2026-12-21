@@ -18,6 +18,7 @@ from starlette.responses import FileResponse
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
+from league_analyst.domain.draft import Side
 from league_analyst.domain.room import Room
 from league_analyst.domain.series import Series
 from league_analyst.interface.answers import PAGES, Pages, answer
@@ -84,6 +85,8 @@ class RoomsApi:
             room.join(seat, now)
         elif action == "result":
             room.finish_game(bool(body["firstTeamWon"]), now)
+        elif action == "first":
+            room.pick_first(Side(body["side"]), now)
         elif action in ("hover", "lock"):
             champion = str(body["champion"])
             if champion not in self._champions().values():
