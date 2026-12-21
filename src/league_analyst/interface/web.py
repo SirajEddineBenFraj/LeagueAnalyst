@@ -122,9 +122,17 @@ class App:
         return dict(TypeAdapter(DraftView).dump_python(view, mode="json"))
 
     async def game(self, request: Request) -> Response:
-        file = self._workspace.report_file(_safe(request.path_params["name"]))
+        name = _safe(request.path_params["name"])
+        file = self._workspace.report_file(name)
         if not file.is_file():
             return JSONResponse({"error": "This game has not been reviewed yet"}, 404)
+        try:
+            await run_in_threadpool(self._workspace.report(name).load)
+        except ValueError:
+            problem = (
+                "This game was reviewed with another version of LeagueAnalyst. Review it again"
+            )
+            return JSONResponse({"error": problem}, 409)
         return FileResponse(file, media_type="application/json")
 
     async def review(self, request: Request) -> Json:

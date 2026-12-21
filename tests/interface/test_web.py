@@ -75,6 +75,15 @@ def test_a_replay_can_be_reviewed_and_opened(client: TestClient) -> None:
     assert game["players"][0]["comparisons"][0]["stat"] == "cs"
 
 
+def test_a_review_from_another_version_is_explained(
+    client: TestClient, workspace: Workspace
+) -> None:
+    workspace.report_file("old").parent.mkdir(exist_ok=True)
+    workspace.report_file("old").write_text('{"video": "old.mp4"}', encoding="utf-8")
+    answer = client.get("/api/games/old")
+    assert (answer.status_code, "Review it again" in answer.json()["error"]) == (409, True)
+
+
 def test_uploads_are_checked_and_stay_in_their_folder(
     client: TestClient, workspace: Workspace, tmp_path: Path
 ) -> None:
