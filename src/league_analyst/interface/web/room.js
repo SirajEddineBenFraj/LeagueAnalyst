@@ -1,8 +1,9 @@
 // An online draft, as both teams and spectators see it. It only talks to the room, never to the app.
 
 import { card, row } from "./board.js";
-import { api, championIcon, choices, h, learnChampions, loading, named, title, toast } from "./core.js";
-import { reveal } from "./fx.js";
+import { api, ask as question, championIcon, choices, h, keeper, learnChampions, loading, named, title, toast } from "./core.js";
+import { takeOff } from "./draftfx.js";
+import { move, reveal } from "./fx.js";
 
 const [name, key] = location.hash.slice(1).split("/");
 const ask = (path, options = {}) => api(path, { root: "/", seat: key, ...options });
@@ -13,7 +14,8 @@ const PICK_TURNS = "FSSFFSSFFS";
 const BAN_TURNS = "FSFSFSSFSF";
 const PLACES = ["Pick 1", "Pick 2", "Pick 3", "Pick 4", "Pick 5"];
 
-let champions = [], state = null, chosen = null, search = "", received = 0, seen = 0;
+let champions = [], state = null, chosen = null, search = "", received = 0;
+const keep = keeper();
 const board = h("div", { class: "board" });
 const top = h("header", { class: "room-top" });
 const clock = h("b", { class: "time", role: "timer" });
@@ -28,12 +30,15 @@ const turnsOf = (letters, first) => [...letters].map((letter, i) => ((letter ===
 
 function draw(next) {
   if (state && next.version < state.version) return;
-  const before = state?.series.games.at(-1).champions.length ?? 0;
+  const before = state?.series.games.at(-1).champions.length, shown = state?.hovered;
   state = next;
   received = performance.now();
   const { series, turn, seat, hovered, joined } = state;
   const game = series.games.at(-1);
   if (game.champions.length !== before) chosen = null;
+  // A champion that was just locked in flies from the list to its place, for both teams.
+  const locked = before !== undefined && game.champions.length === before + 1 ? game.champions.at(-1) : null;
+  const flight = locked && takeOff(board, panel, grid.querySelector(`img[alt="${CSS.escape(locked)}"]`));
   const teamOn = (side) => series.teams[(game.first_team_side === "blue") === (side === "blue") ? 0 : 1];
   const mine = turn && turn.seat === seat;
   const first = game.first_pick;
@@ -50,14 +55,14 @@ function draw(next) {
       const at = PICKS[slot];
       const active = turn?.action === "pick" && game.champions.length === at;
       const champion = game.champions[at] ?? (active ? hovered : null);
-      const node = card({ side, role: ["top", "jungle", "mid", "bot", "support"][i], champion, active: active && !hovered, number: champion && PLACES[i], player: active ? (hovered ? "Showing" : "") : champion ? "Locked in" : "" });
-      node.querySelector(".role")?.remove();
-      if (at === game.champions.length - 1 && at !== seen) {
-        seen = at;
-        queueMicrotask(() => reveal(node));
-        node.querySelector(".art")?.classList.add("lit");
-      }
+      const look = { side, role: ["top", "jungle", "mid", "bot", "support"][i], champion, active: active && !hovered, number: champion && PLACES[i], player: active ? (hovered ? "Showing" : "") : champion ? "Locked in" : "" };
+      const node = keep([look, state.series.games.length], () => {
+        const made = card(look);
+        made.querySelector(".role")?.remove();
+        return made;
+      });
       if (active && hovered) node.style.opacity = 0.65;
+      if (active && hovered && hovered !== shown) queueMicrotask(() => move(node.querySelector(".art"), { opacity: [0, 1], scale: [1.12, 1] }, { duration: 260 }));
       return node;
     });
   const bans = (side) =>
@@ -65,7 +70,7 @@ function draw(next) {
       const at = BANS[slot];
       const active = turn?.action === "ban" && game.champions.length === at;
       const champion = game.champions[at] ?? (active ? hovered : null);
-      return h("span", { class: active ? "next" : "", title: champion }, champion && championIcon(champion));
+      return h("span", { class: active ? "next" : "", title: champion }, champion && keep(["ban", side, champion], () => championIcon(champion, { loading: "eager" })));
     }));
   const half = (side) => h("div", { class: `half ${side}` }, h("strong", {}, teamOn(side).name), bans(side));
   board.style.gridTemplateRows = "minmax(0,1fr) auto minmax(0,1fr)";
@@ -80,7 +85,7 @@ function draw(next) {
   panel.replaceChildren(
     ...[
       h("header", { class: "turn" }, h("h1", { class: turn && joined.length === 2 ? turn.side : null }, head), h("p", {}, about)),
-      over && seat !== null && choices("Winner", [[true, series.teams[0].name], [false, series.teams[1].name]], null, (won) => confirm(`${series.teams[won ? 0 : 1].name} won this game?`) && act("result", { firstTeamWon: won })),
+      over && seat !== null && choices("Winner", [[true, series.teams[0].name], [false, series.teams[1].name]], null, async (won) => ((await question(`${series.teams[won ? 0 : 1].name} won this game?`, { yes: "Yes, they won" })) ? act("result", { firstTeamWon: won }) : draw(state))),
       turn && seat !== null && !game.champions.length && choices("Who picks first", ["blue", "red"].map((side) => [side, `${title(side)} picks first`]), first, (side) => act("first", { side })),
       mine && lock,
       turn && seat !== null && field,
@@ -91,6 +96,11 @@ function draw(next) {
   );
   drawGrid();
   tick();
+  if (flight) flight.land(locked);
+  else if (locked) {
+    const node = board.querySelector(`.card[data-champion="${CSS.escape(locked)}"]`);
+    if (node) reveal(node);
+  }
 }
 
 function drawGrid() {
@@ -101,9 +111,13 @@ function drawGrid() {
   lock.disabled = !mine || !chosen;
   lock.textContent = chosen ? `Lock in ${chosen}` : "Choose a champion";
   grid.replaceChildren(
-    ...named(search, champions).map((c) =>
-      h("button", { disabled: !mine || gone.has(c.name), title: c.name, "aria-pressed": c.name === chosen ? "true" : null, onclick: () => { chosen = c.name; act("hover", { champion: c.name }); } }, championIcon(c.name)),
-    ),
+    ...named(search, champions).map((c) => {
+      const button = keep(["grid", c.name], () => h("button", { title: c.name, onclick: () => { chosen = c.name; act("hover", { champion: c.name }); } }, championIcon(c.name)));
+      button.disabled = !mine || gone.has(c.name);
+      if (c.name === chosen) button.setAttribute("aria-pressed", "true");
+      else button.removeAttribute("aria-pressed");
+      return button;
+    }),
   );
 }
 

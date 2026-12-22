@@ -1,13 +1,12 @@
 // Everything about one opponent on one page: how to beat them, whom to ban, what to watch, and your own notes.
 
-import { api, championIcon, choices, h, loading, percent, points, ROLES, roleIcon, send, title, toast } from "./core.js";
+import { api, art, ask, championIcon, choices, h, loading, percent, points, poll, ROLES, roleIcon, send, title, toast } from "./core.js";
 import { clearView } from "./clear.js";
-import { settle } from "./fx.js";
+import { exchange, move, settle, spring } from "./fx.js";
 import { championEntry, pickBox } from "./pick.js";
-import { deletePrep, inOrder, loadPreps, newPrep, newPrepForm, openPlan, REGIONS, savePrep, scoutPlayers, setActive, STEPS, whenText } from "./preps.js";
+import { deletePrep, inOrder, loadPreps, newPrep, newPrepForm, openPlan, opponentCard, REGIONS, savePrep, scoutPlayers, setActive, STEPS, whenText } from "./preps.js";
 import { proGame } from "./pro.js";
 
-const CHECK_EVERY = 1200;
 const TONES = [["weakness", "How to beat them"], ["strength", "Be careful"], ["habit", "Habits"]];
 const POOL_SHOWN = 6;
 
@@ -32,13 +31,10 @@ export function prepPage(page, state, [id, opponent]) {
   return () => (gone = true);
 
   function list(preps) {
-    const cards = inOrder(preps).map(([key, prep]) =>
-      h("a", { class: "tile opponent", href: `#/prep/${key}` }, h("strong", {}, prep.opponent), h("small", {}, `${whenText(prep.day)}, best of ${prep.best_of}, ${prep.done.length} of ${STEPS.length} steps`)),
-    );
+    const cards = inOrder(preps).map(([key, prep]) => opponentCard(key, prep));
     page.replaceChildren(
-      h("div", { class: "page" }, h("header", {}, h("h1", { class: "big" }, "Opponents"), h("p", {}, "One page for each team you play: habits, bans, drafts, plays and notes.")), newPrepForm(state, (key) => (location.hash = `#/prep/${key}`)), cards.length ? h("div", { class: "opponent-list dim" }, cards) : h("p", { class: "soft" }, "Nobody yet. Name your next opponent above.")),
+      h("div", { class: "page" }, h("header", {}, h("h1", { class: "big" }, "Opponents"), h("p", {}, "One page for each team you play: habits, bans, drafts, plays and notes.")), newPrepForm(state, (key) => (location.hash = `#/prep/${key}`)), cards.length ? h("div", { class: "opponent-list large dim" }, cards) : h("p", { class: "soft" }, "Nobody yet. Name your next opponent above.")),
     );
-    settle(cards);
   }
 
   function hub(preps, squad) {
@@ -61,7 +57,14 @@ export function prepPage(page, state, [id, opponent]) {
     const jungler = h("section", { class: "tile", hidden: true });
     const games = h("div", { class: "pro-list dim" });
     const plays = h("div", { class: "bar-row" });
-    let scouted = null;
+    let scouted = null, head;
+
+    /** The champion they are most dangerous on is the face of the page. */
+    function face([target]) {
+      if (!target || head.querySelector(".art")) return;
+      head.classList.add("pictured");
+      head.prepend(art(target.champion, "red", { class: "art lit", "data-fly": `art-${target.champion}` }));
+    }
 
     function drawSteps() {
       steps.replaceChildren(
@@ -70,7 +73,7 @@ export function prepPage(page, state, [id, opponent]) {
           return h(
             "div",
             { class: done ? "done" : "" },
-            h("button", { "aria-pressed": String(done), "aria-label": `${name}: ${done ? "done" : "not done"}`, title: done ? "Mark as not done" : "Mark as done", onclick: () => { change({ done: done ? prep().done.filter((s) => s !== step) : [...prep().done, step] }); drawSteps(); } }, done ? "✓" : String(i + 1)),
+            h("button", { "aria-pressed": String(done), "aria-label": `${name}: ${done ? "done" : "not done"}`, title: done ? "Mark as not done" : "Mark as done", onclick: () => { change({ done: done ? prep().done.filter((s) => s !== step) : [...prep().done, step] }); drawSteps(); move(steps.children[i].firstChild, { scale: [0.7, 1] }, { duration: 340, easing: spring(0.3) }); } }, done ? "✓" : String(i + 1)),
             h("a", { href: `#/prep/${id}`, onclick: (event) => { event.preventDefault(); document.getElementById(`step-${step}`)?.scrollIntoView({ behavior: "smooth", block: "start" }); } }, name),
           );
         }),
@@ -82,6 +85,7 @@ export function prepPage(page, state, [id, opponent]) {
       change({ bans: now.includes(champion) ? now.filter((c) => c !== champion) : [...now, champion] });
       drawBans();
       drawPlayers();
+      if (!now.includes(champion)) move(bans.querySelector(`.ban-list [title="Remove ${CSS.escape(champion)}"]`), { scale: [1.7, 0.92, 1], rotate: ["-9deg", "2deg", "0deg"], opacity: [0, 1, 1] }, { duration: 300, easing: "ease-out" });
     };
 
     function drawBans() {
@@ -140,7 +144,6 @@ export function prepPage(page, state, [id, opponent]) {
       habits.hidden = false;
       const lost = latest.filter((game) => game.teams[game.winner].name !== prep().opponent);
       games.replaceChildren(...[...lost, ...latest.filter((game) => !lost.includes(game))].slice(0, 6).map((game) => proGame(game)));
-      settle(findings.querySelectorAll("li"));
     }
 
     const pools = squad?.pools ?? {};
@@ -172,6 +175,7 @@ export function prepPage(page, state, [id, opponent]) {
         const answer = await scoutPlayers(prep(), pools);
         if (gone) return;
         scouted = { ...answer, ranked: true };
+        face(answer.targets);
         drawPlayers();
         drawBans();
         drawRisks(answer.risks);
@@ -182,26 +186,24 @@ export function prepPage(page, state, [id, opponent]) {
       }
     }
 
-    async function watchJungler() {
-      const answer = await send(`scout/${encodeURIComponent(prep().opponent)}/jungler`, {});
-      if (gone || answer.error) return;
-      const found = answer.jungler;
-      const [latest] = found?.games ?? [];
-      if (latest?.jungle) {
-        jungler.hidden = false;
-        const who = scouted.players.find((p) => p.role === "jungle")?.name ?? "Their jungler";
-        const paths = found.games.filter((game) => game.jungle);
-        const show = (game) => holder.replaceChildren(clearView(found.clears, game));
-        const holder = h("div");
-        jungler.replaceChildren(
-          h("h2", {}, `Where ${who} goes`),
-          h("p", { class: "soft", style: "margin:4px 0 12px" }, `From ${found.games.length} recent games${answer.done ? "" : ", still collecting"}. Choose one to see its path.`),
-          choices("Game", paths.map((game) => [game.game_id, `${game.jungle.champion}${game.lane.won ? "" : ", lost"}`]), latest.game_id, (key) => show(paths.find((game) => game.game_id === key))),
-          holder,
-        );
-        show(latest);
-      }
-      if (!answer.done) setTimeout(watchJungler, CHECK_EVERY);
+    let collected = -1;
+    const watchJungler = () => poll((options) => send(`scout/${encodeURIComponent(prep().opponent)}/jungler`, {}, options), showJungler, () => !gone);
+
+    function showJungler({ jungler: found, done }) {
+      const paths = (found?.games ?? []).filter((game) => game.jungle);
+      // Drawn again only for more games, so a path somebody is looking at stays.
+      if (!paths.length || (found.games.length === collected && !done)) return;
+      collected = found.games.length;
+      const who = scouted.players.find((p) => p.role === "jungle")?.name ?? "Their jungler", holder = h("div");
+      const show = (game, side) => exchange(holder, [clearView(found.clears, game)], { side });
+      jungler.hidden = false;
+      jungler.replaceChildren(
+        h("h2", {}, `Where ${who} goes`),
+        h("p", { class: "soft" }, `From ${found.games.length} recent games${done ? "" : ", still collecting"}. Choose one to see its path.`),
+        choices("Game", paths.map((game) => [game.game_id, `${game.jungle.champion}${game.lane.won ? "" : ", lost"}`]), paths[0].game_id, (key, side) => show(paths.find((game) => game.game_id === key), side)),
+        holder,
+      );
+      show(paths[0]);
     }
 
     function scrims() {
@@ -233,10 +235,10 @@ export function prepPage(page, state, [id, opponent]) {
       h(
         "div",
         { class: "page prep" },
-        h(
+        (head = h(
           "header",
-          {},
-          h("div", {}, h("p", { class: "when" }, whenText(prep().day)), h("h1", { class: "big" }, prep().opponent)),
+          { class: "lead" },
+          h("div", {}, h("p", { class: "when" }, whenText(prep().day)), h("h1", { class: "big", "data-fly": `name-${prep().opponent}` }, prep().opponent)),
           h(
             "div",
             { class: "bar-row" },
@@ -244,9 +246,9 @@ export function prepPage(page, state, [id, opponent]) {
             h("input", { type: "date", value: prep().day ?? "", "aria-label": "Match day", onchange: (event) => { change({ day: event.target.value || null }); page.querySelector(".when").textContent = whenText(prep().day); } }),
             h("select", { "aria-label": "Length", onchange: (event) => change({ best_of: Number(event.target.value) }) }, [1, 3, 5].map((n) => h("option", { value: n, selected: n === prep().best_of }, `Best of ${n}`))),
             h("button", { onclick: () => print() }, "Print"),
-            h("button", { onclick: async () => { if (confirm(`Delete the prep for ${prep().opponent}? This can't be undone.`)) { clearTimeout(saving); await deletePrep(id); location.hash = "#/prep"; } } }, "Delete"),
+            h("button", { onclick: async () => { if (await ask(`Delete the prep for ${prep().opponent}?`, { detail: "This can't be undone. Draft plans and plays stay.", yes: "Delete it" })) { clearTimeout(saving); await deletePrep(id); location.hash = "#/prep"; } } }, "Delete"),
           ),
-        ),
+        )),
         steps,
         h("section", { id: "step-scout", class: "stack" }, numbers, findings, players, habits),
         jungler,
@@ -269,6 +271,7 @@ export function prepPage(page, state, [id, opponent]) {
       .then((answer) => {
         if (gone) return;
         scouted = answer.scout;
+        face(scouted.targets);
         drawScout(answer.latest);
         drawPlayers();
         drawBans();

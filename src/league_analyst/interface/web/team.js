@@ -1,6 +1,6 @@
 // Your own team: who plays, and what each of them is ready to play on stage.
 
-import { api, championIcon, h, ROLES, roleIcon, title, toast } from "./core.js";
+import { api, ask, championIcon, h, ROLES, roleIcon, title, toast } from "./core.js";
 import { championEntry, pickBox } from "./pick.js";
 import { loadPreps, saveSquad } from "./preps.js";
 
@@ -48,7 +48,7 @@ export function teamPage(page, state) {
 
     const name = h("input", { class: "plan-name", list: "pro-teams", value: mine.name, placeholder: "Your team's name", "aria-label": "Your team's name", maxlength: 60, onchange: () => { mine.name = name.value.trim(); save(); } });
     const fill = h("button", { onclick: async () => {
-      if (Object.values(mine.pools).some((pool) => pool.length) && !confirm("Replace your players and their champions?")) return;
+      if (Object.values(mine.pools).some((pool) => pool.length) && !(await ask("Replace your players and their champions?", { detail: `They come from the latest games of ${name.value.trim() || "this team"}.`, yes: "Replace them" }))) return;
       try {
         const { scout } = await api(`scout/${encodeURIComponent(name.value.trim())}`);
         mine.name = scout.team;

@@ -1,6 +1,5 @@
 import { refresh } from "./app.js";
 import { api, championIcon, h, loading, percent, roleIcon, toast } from "./core.js";
-import { settle } from "./fx.js";
 
 const VIDEO = /\.(mp4|mkv|webm|mov|avi)$/i;
 
@@ -83,17 +82,22 @@ export function replaysPage(page, state) {
 
   function item({ file, game, me, champions, minutes, savedAt }) {
     const result = me ? (me.won ? "won" : "lost") : "";
-    const show = (event) => (file ? open(event.currentTarget, file) : (location.hash = `#/game/${encodeURIComponent(game)}`));
     return h(
       "button",
-      { class: `replay ${result}`, onclick: show },
-      me ? championIcon(me.champion) : h("span", { class: "no-icon" }),
-      h("span", {}, h("strong", {}, me?.champion ?? state.titles[game] ?? game), h("small", {}, me ? (me.won ? "Win" : "Loss") : file ? "Replay" : "Reviewed game")),
+      { class: `replay ${result}`, onclick: (event) => open(event.currentTarget, file) },
+      me ? championIcon(me.champion) : h("span", { class: "no-icon", "aria-hidden": "true" }),
+      h("span", {}, h("strong", {}, me?.champion ?? game), h("small", {}, me ? (me.won ? "Win" : "Loss") : "You're not in this one")),
       h("span", { class: "score-line" }, me && roleIcon(me.role), me && h("b", {}, me.score.join(" / "))),
       h("span", { class: "lineup" }, (champions ?? []).map((champion) => championIcon(champion))),
       h("small", {}, minutes ? `${minutes} min` : ""),
       h("small", {}, savedAt ?? ""),
     );
+  }
+
+  /** A game that was reviewed from a pro broadcast or a video: who played, then where. */
+  function reviewed(game) {
+    const [teams, ...where] = (state.titles[game] ?? game).split(", ");
+    return h("a", { class: "tile reviewed", href: `#/game/${encodeURIComponent(game)}` }, h("strong", {}, teams), h("small", {}, where.join(", ") || "Your video"));
   }
 
   page.replaceChildren(
@@ -105,8 +109,8 @@ export function replaysPage(page, state) {
       picker,
       !state.hasKey &&
         h("p", { class: "hint" }, "These replays show the draft and how you compare with professionals. For the map, fights and turning points too, save a free Riot API key from developer.riotgames.com in data\\riot-key.txt."),
-      h("div", { class: "list dim" }, others.map((game) => item({ game })), state.replays.map((replay) => item(replay))),
+      others.length > 0 && h("section", { class: "stack" }, h("h2", {}, "Reviewed pro games and videos"), h("div", { class: "tools dim" }, others.map(reviewed))),
+      state.replays.length > 0 && h("section", { class: "stack" }, h("h2", {}, "Your replays"), h("div", { class: "list dim" }, state.replays.map(item))),
     ),
   );
-  settle([...page.querySelectorAll(".replay")].slice(0, 14));
 }

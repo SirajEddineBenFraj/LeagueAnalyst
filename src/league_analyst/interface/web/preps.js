@@ -1,6 +1,6 @@
 // The opponents being prepared for, and your own team. Shared by the home page, the menu and the draft room.
 
-import { api, h, send, store, toast } from "./core.js";
+import { api, art, h, send, store, toast } from "./core.js";
 
 /** What a full preparation has, in the order a coach would do it. */
 export const STEPS = [
@@ -28,8 +28,31 @@ export const REGIONS = ["EUW", "EUNE", "NA", "KR", "BR", "LAN", "LAS", "TR", "OC
 export const scoutPlayers = ({ players, region }, pools = {}) => send("scout/players", { players, region, pools });
 
 /** Their players and the champions worth banning, from professional games or from ranked. */
-export const scoutOf = (prep) =>
-  Object.values(prep.players ?? {}).some(Boolean) ? scoutPlayers(prep) : api(`scout/${encodeURIComponent(prep.opponent)}`).then(({ scout }) => scout);
+export function scoutOf(prep) {
+  const { opponent, players = {}, region } = prep, key = JSON.stringify([opponent, players, region]);
+  if (!scouts.has(key)) {
+    const asked = Object.values(players).some(Boolean) ? scoutPlayers(prep) : api(`scout/${encodeURIComponent(opponent)}`).then(({ scout }) => scout);
+    scouts.set(key, asked);
+    asked.catch(() => scouts.delete(key));
+  }
+  return scouts.get(key);
+}
+const scouts = new Map();
+
+/** An opponent, with the champion they are most dangerous on. */
+export function opponentCard(id, prep) {
+  const card = h(
+    "a",
+    { class: "tile opponent", href: `#/prep/${id}` },
+    h("small", {}, `${whenText(prep.day)}, best of ${prep.best_of}`),
+    h("strong", { "data-fly": `name-${prep.opponent}` }, prep.opponent),
+    h("span", { class: "steps-done", role: "img", "aria-label": `${prep.done.length} of ${STEPS.length} steps done` }, STEPS.map(([step, name]) => h("i", { class: prep.done.includes(step) ? "done" : null, title: name }))),
+  );
+  scoutOf(prep)
+    .then(({ targets: [target] }) => target && card.prepend(art(target.champion, "red", { class: "art lit", "data-fly": `art-${target.champion}` })))
+    .catch(() => {});
+  return card;
+}
 
 export const activeId = () => store.get("prep", null);
 export function setActive(id) {

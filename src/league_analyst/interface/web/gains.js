@@ -73,7 +73,7 @@ export function gainsView(champion, role, against) {
   (async () => {
     steps.replaceChildren(loading("Adding up this champion's most common matchups"));
     try {
-      [found, names] = await Promise.all([send("items/gains", { champion, role, against: against ?? null }), loadItems()]);
+      [found, names] = await Promise.all([send("items/gains", { champion, role, against: against ?? null }, { late: true }), loadItems()]);
       if (!found.singles.length) return void steps.replaceChildren(h("p", { class: "soft" }, "There are too few games to compare items."));
       lead.textContent = `Points of win rate, compared with everyone who bought an item at the same moment${against ? ` against ${against}` : `, over the ${found.opponents.length} most common matchups`}. Press an item to see what works after it.`;
       node.lastChild.textContent = "Games that reach a later item are won more often whatever it is, so each step has its own average. Faded items could be luck. Items that players mostly buy when they are already ahead, like Guardian Angel, still look a little better than they are.";

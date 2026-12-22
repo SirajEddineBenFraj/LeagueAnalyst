@@ -153,7 +153,8 @@ export function labPage(page, state) {
 
   function ask() {
     clearTimeout(waiting);
-    waiting = setTimeout(async () => {
+    const first = request === 0;
+    const work = async () => {
       const mine = ++request;
       store.set("lab", setup);
       const fighters = setup.fighters.map(({ champion, side, level, health, x, y, items, teleports }) => ({ champion, side, level, health, x, y, items, teleports }));
@@ -174,7 +175,9 @@ export function labPage(page, state) {
       verdict.textContent = `${engagement.verdict}. At best, ${Math.round(engagement.ceiling * 100)}%.`;
       options.replaceChildren(optionList(engagement, (option) => tryOption(option, engagement)));
       accuracy.textContent = `Right about ${Math.round(answer.accuracy * 100)}% of ${answer.fights.toLocaleString("en")} professional fights it had never seen. Items count through their value, and through armor and magic resistance against the other team's kind of damage. A teleport is assumed to take 7 seconds. Abilities, cooldowns, runes and item effects are not part of it.`;
-    }, 50);
+    };
+    if (first) work();
+    else waiting = setTimeout(work, 50);
   }
 
   function tryOption(option, engagement) {
@@ -191,7 +194,8 @@ export function labPage(page, state) {
     h(
       "div",
       { class: "page" },
-      h("header", {}, h("h1", { class: "big" }, "Can we fight?"), bar),
+      h("header", {}, h("h1", { class: "big" }, "Can we fight?"), h("p", {}, "Set up both teams the way they are in your game. You get your chance to win the fight, and what would raise it.")),
+      bar,
       h("div", { class: "lab" }, comps.blue, h("div", { class: "lab-middle" }, h("div", { class: "odds" }, chance, h("div", {}, verdict, leads)), stage, options, accuracy), comps.red),
     ),
   );

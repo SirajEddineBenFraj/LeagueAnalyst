@@ -1,6 +1,6 @@
 // Small helpers shared by every page.
 
-import { dither } from "./fx.js";
+import { arriving, calm, dither, inView, lastPress, move, settle, slideTab, spot, spring } from "./fx.js";
 
 export const SIDES = ["blue", "red"];
 export const ROLES = ["top", "jungle", "mid", "bot", "support"];
@@ -12,7 +12,8 @@ export function h(tag, props = {}, ...children) {
   const node = document.createElement(tag);
   for (const [name, value] of Object.entries(props)) {
     if (value === undefined || value === null || value === false) continue;
-    if (name.startsWith("on")) node[name] = value;
+    // A handler that gives back false would cancel the press, and with it the link or form that was pressed.
+    if (name.startsWith("on")) node[name] = (event) => void value(event);
     else if (name === "style") node.style.cssText = value;
     else if (name === "value") node.value = value;
     else node.setAttribute(name, value === true ? "" : value);
@@ -32,7 +33,61 @@ export function s(tag, props = {}, ...children) {
   return node;
 }
 
-export async function api(path, { method = "GET", json, body, root = "/api/", seat } = {}) {
+/** Answers the page that is being built can't do without. */
+let needed = new Set();
+export const newPage = () => (needed = new Set());
+function need(answer) {
+  const set = needed;
+  set.add(answer);
+  answer.catch(() => {}).finally(() => set.delete(answer));
+  return answer;
+}
+
+/** Waits until a page has everything it asked for, with its pictures. Never longer than `most`. */
+export async function complete(page, most) {
+  const late = new Promise((resolve) => setTimeout(resolve, most)), mine = needed;
+  const all = async () => {
+    do {
+      await Promise.allSettled([...mine]);
+      // What was waiting for these answers runs first, and may ask for more.
+      await new Promise((resolve) => setTimeout(resolve));
+    } while (mine.size);
+    const seen = [...page.querySelectorAll("img")].filter(inView);
+    for (const image of seen) image.loading = "eager";
+    await Promise.race([Promise.allSettled([...arriving, ...seen.map((image) => image.decode())]), new Promise((resolve) => setTimeout(resolve, 220))]);
+  };
+  await Promise.race([all(), late]);
+}
+
+/** `late` marks what a page can show without, and adds when it comes. */
+export function api(path, { late, ...options } = {}) {
+  const answer = request(path, options);
+  return late ? answer : need(answer);
+}
+
+const CHECKS = [90, 150, 300, 600, 1000];
+/**
+ * Repeats a question until its work is done. Often at first, because most work is ready at once,
+ * and a new page waits for those first answers.
+ */
+export async function poll(question, show, wanted) {
+  let enough;
+  need(new Promise((resolve) => (enough = resolve)));
+  try {
+    for (let i = 0; wanted(); i++) {
+      const answer = await question({ late: true });
+      if (!wanted()) return;
+      show(answer);
+      if (answer.done) return;
+      if (i === 3) enough();
+      await new Promise((resolve) => setTimeout(resolve, CHECKS[Math.min(i, CHECKS.length - 1)]));
+    }
+  } finally {
+    enough();
+  }
+}
+
+async function request(path, { method = "GET", json, body, root = "/api/", seat } = {}) {
   const headers = { "x-league-analyst": "1", ...(seat && { "x-seat": seat }) };
   if (json) headers["content-type"] = "application/json";
   const response = await fetch(`${root}${path}`, { method, headers, body: json ? JSON.stringify(json) : body });
@@ -70,6 +125,17 @@ export function championIcon(champion, props = {}) {
   return h("img", { src: iconOf(champion), alt: champion, title: champion, loading: "lazy", ...props });
 }
 
+/** Remembers what was drawn. What stays the same is not drawn again, so a picture never blinks. */
+export function keeper() {
+  const kept = new Map();
+  return (what, make) => {
+    const key = JSON.stringify(what);
+    if (kept.size > 400) kept.clear();
+    if (!kept.has(key)) kept.set(key, make());
+    return kept.get(key);
+  };
+}
+
 const GLYPHS = {
   top: "M4 4h16l-4 4H8v8l-4 4z",
   jungle: "M12 2c3 5 3 12 0 20-1-5-4-8-8-10 3 0 5 1 6 3 0-5-1-8-4-12 3 1 5 3 6 6 1-3 3-5 6-6-3 4-4 7-4 12 1-2 3-3 6-3-4 2-7 5-8 10",
@@ -97,13 +163,19 @@ export function art(champion, tone = "plain", { shape = WIDE, ...props } = {}) {
 /** A row of choices where one is on. Calls back with the value of the one that was pressed. */
 export function choices(label, options, chosen, onPick) {
   const bar = h("div", { class: "choices", role: "group", "aria-label": label });
-  const draw = (now) =>
-    bar.replaceChildren(
-      ...options.map(([value, text]) =>
-        h("button", { "aria-pressed": String(value === now), title: typeof text === "string" ? null : title(String(value)), onclick: () => { draw(value); onPick(value); } }, text),
-      ),
-    );
-  draw(chosen);
+  const pick = (value, button) => {
+    const before = bar.querySelector('[aria-pressed="true"]');
+    if (before === button) return;
+    before?.setAttribute("aria-pressed", "false");
+    button.setAttribute("aria-pressed", "true");
+    slideTab(bar, spot(before), button);
+    onPick(value, bar.contains(before) && before.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_PRECEDING ? -1 : 1);
+  };
+  bar.append(
+    ...options.map(([value, text]) =>
+      h("button", { "aria-pressed": String(value === chosen), title: typeof text === "string" ? null : title(String(value)), onclick: (event) => pick(value, event.currentTarget) }, text),
+    ),
+  );
   return bar;
 }
 
@@ -139,5 +211,54 @@ export function toast(message) {
   document.querySelector(".toast")?.remove();
   const note = h("div", { class: "toast", role: "alert" }, message);
   document.body.append(note);
-  setTimeout(() => note.remove(), 7000);
+  move(note, { translate: ["-50% 80px", "-50% 0"] }, { duration: 380, easing: spring(0.18) });
+  setTimeout(async () => {
+    await note.animate({ opacity: [1, 0], translate: ["-50% 0", "-50% 14px"] }, { duration: calm.matches ? 0 : 130 }).finished.catch(() => {});
+    note.remove();
+  }, 7000);
+}
+
+/** Opens a window out of the button that was pressed. */
+export function openBox(box, parts = [...box.children]) {
+  document.body.append(box);
+  box.showModal();
+  box.addEventListener("cancel", (event) => { event.preventDefault(); shut(box); });
+  const to = box.getBoundingClientRect(), button = performance.now() - lastPress.at < 900 && lastPress.target?.isConnected && lastPress.target.closest?.("button, a");
+  const from = button ? button.getBoundingClientRect() : { left: to.left, top: to.top - 40, width: to.width, height: 0 };
+  const [x, y] = [from.left + from.width / 2 - to.left - to.width / 2, from.top + from.height / 2 - to.top - to.height / 2];
+  move(box, { opacity: [0, 1] }, { duration: 110 });
+  move(box, { translate: [`${x * 0.32}px ${y * 0.32}px`, "0 0"], scale: [0.86, 1] }, { duration: 340, easing: spring(0.1) });
+  move(box, { opacity: [0, 1] }, { duration: 170, pseudoElement: "::backdrop" });
+  settle(parts, 14);
+}
+
+export async function shut(box) {
+  if (!calm.matches) {
+    box.animate({ opacity: [1, 0] }, { duration: 95, pseudoElement: "::backdrop", fill: "forwards" });
+    await box.animate({ opacity: [1, 0], scale: [1, 0.97] }, { duration: 95, fill: "forwards" }).finished.catch(() => {});
+  }
+  box.close();
+}
+
+/** Asks something, and gives back the answer: true or a text, and null for no. */
+export function ask(question, { detail, yes = "Yes", field } = {}) {
+  return new Promise((resolve) => {
+    let answer = null;
+    const input = field && h("input", { maxlength: 60, placeholder: field, "aria-label": field, required: true });
+    const agree = h("button", { class: "primary" }, yes);
+    const box = h(
+      "dialog",
+      { class: "panel-box ask", "aria-label": question, onclose: () => { box.remove(); resolve(answer); }, onclick: (event) => event.target === box && shut(box) },
+      h(
+        "form",
+        { onsubmit: (event) => { event.preventDefault(); answer = input ? input.value.trim() || null : true; shut(box); } },
+        h("h2", {}, question),
+        detail && h("p", { class: "soft" }, detail),
+        input,
+        h("div", { class: "bar-row" }, agree, h("button", { type: "button", onclick: () => shut(box) }, "Cancel")),
+      ),
+    );
+    openBox(box, [...box.firstChild.children]);
+    (input ?? agree).focus();
+  });
 }

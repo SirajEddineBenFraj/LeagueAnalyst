@@ -1,6 +1,6 @@
 // A box to choose champions or items from, with a search. Used wherever something has to be filled in.
 
-import { championIcon, h, itemIcon, named } from "./core.js";
+import { championIcon, h, itemIcon, named, openBox, shut } from "./core.js";
 
 /**
  * `groups` are lists of { value, name, note, icon } under a heading. `onPick` gets the value, and
@@ -18,13 +18,13 @@ export function pickBox(heading, groups, onPick) {
   });
   const box = h(
     "dialog",
-    { class: "pick-box", "aria-label": heading, onclose: () => box.remove(), onclick: (event) => event.target === box && box.close() },
-    h("header", {}, h("h2", {}, heading), field, h("button", { onclick: () => box.close() }, "Done")),
+    { class: "pick-box", "aria-label": heading, onclose: () => box.remove(), onclick: (event) => event.target === box && shut(box) },
+    h("header", {}, h("h2", {}, heading), field, h("button", { onclick: () => shut(box) }, "Done")),
     list,
   );
 
   function choose(button, value) {
-    if (!onPick(value)) return box.close();
+    if (!onPick(value)) return shut(box);
     button.setAttribute("aria-pressed", "true");
     field.select();
   }
@@ -48,8 +48,7 @@ export function pickBox(heading, groups, onPick) {
   }
 
   draw();
-  document.body.append(box);
-  box.showModal();
+  openBox(box, [...list.children]);
   field.focus();
   return draw;
 }

@@ -3,7 +3,7 @@
 import { banner, finishedBoard, row } from "./board.js";
 import { championIcon, h, mmss, percent, points, roleIcon, send, SIDES, toast } from "./core.js";
 import { fightsView } from "./fight.js";
-import { reveal } from "./fx.js";
+import { exchange, slideTab, spot } from "./fx.js";
 import { mapView, screenView } from "./mapview.js";
 import { findingView } from "./moments.js";
 import { finished } from "./pro.js";
@@ -41,12 +41,13 @@ export function gamePage(page, game, name, state) {
 
   function open(key, clock) {
     stop();
-    for (const tab of tabs.children) tab.setAttribute("aria-selected", String(tab.dataset.view === key));
+    const all = [...tabs.children], before = all.find((tab) => tab.matches('[aria-selected="true"]')), now = all.find((tab) => tab.dataset.view === key);
+    for (const tab of all) tab.setAttribute("aria-selected", String(tab === now));
+    if (before && before !== now) slideTab(tabs, spot(before), now);
     const view = views[key][1]();
     stop = view.stop ?? (() => {});
     clockNow = view.clock ?? clockNow;
-    body.replaceChildren(view.node);
-    reveal(body, { duration: 240 });
+    exchange(body, [view.node], { side: before && all.indexOf(now) < all.indexOf(before) ? -1 : 1, parts: () => [...view.node.children] });
     if (clock !== undefined) view.seek(clock);
   }
   const jump = (clock) => open("map", clock);
