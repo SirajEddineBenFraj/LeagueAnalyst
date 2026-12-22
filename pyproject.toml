@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "league-analyst"
 version = "0.1.0"
-description = "Reviews League of Legends tournament VODs: draft, win probability and decisions."
+description = "Prepares and reviews League of Legends games: opponents, drafts, matchups, fights and decisions."
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [

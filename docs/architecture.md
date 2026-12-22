@@ -37,9 +37,11 @@ Leaguepedia + broadcast     ->  LeaguepediaReader
 
 ## The web app
 
-`interface/web.py` serves a small JSON API and the pages in `interface/web/`, which are plain JavaScript modules with no build step. It answers this computer only, and refuses changes requested by other websites. Each part of the app has its own small API module next to it (`pro_api`, `scout_api`, `builds_api`, `fights_api`, `series_api`, `videos_api`). Everything people save themselves (preps, squads, plays, draft plans, tier lists) goes through one class, `SavedApi`, which checks it against its domain class.
+`interface/web.py` serves a small JSON API and the pages in `interface/web/`, which are plain JavaScript modules with no build step. It answers this computer only, and refuses changes requested by other websites. Each part of the app has its own small API module next to it (`pro_api`, `scout_api`, `builds_api`, `fights_api`, `series_api`, `videos_api`, `data_api`). Everything people save themselves (preps, squads, plays, draft plans, tier lists) goes through one class, `SavedApi`, which checks it against its domain class.
 
 Slow work runs in the background (`jobs.py`). The page asks again until it is done, and shows what is ready in the meantime.
+
+`updates.py` lists what a full update does, one step after the other. The Data page and the commands both use it. Whatever keeps professional games or models in memory looks at the date of its file, so an update shows up without a restart.
 
 Online drafts are served by a second server that only knows rooms. It starts when the user shares a room, so other people can never reach the app itself.
 
@@ -48,6 +50,17 @@ Three modules hold everything that moves, and each of them respects the system s
 - `travel.js` takes you from page to page. The new page is built and painted out of sight, and opens out of what you pressed once it is complete. Nothing arrives in pieces: a page waits for every answer asked for with `api()`, unless it is marked `late`.
 - `draftfx.js` is a pick and a ban: the champion flies to its place, and the odds follow.
 - `fx.js` has the parts they share: springs, sliding tabs, numbers that roll, and the dithered portraits and grain.
+
+## What it learns
+
+`train` reads every game once, oldest first, and fills one `Knowledge`. Every number that says how good a model is comes from the newest fifth of the games, before the model has learned them.
+
+| Part | Answers |
+|---|---|
+| `draft_history` | How strong are these teams, players and champions right now? |
+| `draft_habits` | What will this team ban or pick next? |
+| `draft_timing` | Does this draft get better or worse with time? |
+| `win_probability` | Who wins from here, given the gold? |
 
 ## Outside services
 
