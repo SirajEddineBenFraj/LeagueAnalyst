@@ -5,6 +5,7 @@ from datetime import date, datetime
 
 from league_analyst.infrastructure.downloads import (
     NotPublishedError,
+    RefusedError,
     download_champion_icons,
     download_match_data,
     latest_patch,
@@ -16,6 +17,7 @@ FIGHT_GAMES = 900
 
 def update(workspace: Workspace, today: date, *, games: bool = True) -> Iterator[str]:
     """Says what it is about to do. `games=False` learns from the match files that are there."""
+    refused: RefusedError | None = None
     if games:
         for year in (today.year - 1, today.year):
             file = workspace.match_data / f"{year}.csv"
@@ -28,10 +30,15 @@ def update(workspace: Workspace, today: date, *, games: bool = True) -> Iterator
             except NotPublishedError:
                 if not any(workspace.match_data.glob("*.csv")):
                     raise
+            except RefusedError as error:
+                refused = error
     yield "Looking for a new patch"
     if not workspace.has_champions() or workspace.catalog().patch != latest_patch():
         yield "Getting the champions and items of the new patch"
         download_champion_icons(workspace.champions)
+    # Only now, because a new patch does not depend on Google.
+    if refused:
+        raise refused
     yield from learn(workspace)
 
 

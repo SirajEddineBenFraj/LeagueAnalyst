@@ -18,7 +18,7 @@ from league_analyst.application.report import (
 )
 from league_analyst.domain.draft import Draft, Role, Side, TeamDraft
 from league_analyst.infrastructure.champions import ChampionCatalog
-from league_analyst.infrastructure.downloads import DownloadError
+from league_analyst.infrastructure.downloads import RefusedError
 from league_analyst.infrastructure.pro_fights import ProFights
 from league_analyst.interface import updates
 from league_analyst.interface.answers import OWN_REQUEST
@@ -203,7 +203,7 @@ def test_the_app_sets_itself_up_and_learns_again(
 
     def refuse(wanted: int, folder: Path) -> Path:
         asked.append(wanted)
-        raise DownloadError("Google Drive refused")
+        raise RefusedError(f"Google refused {wanted}")
 
     def icons(folder: Path) -> int:
         folder.mkdir(parents=True)
@@ -226,8 +226,9 @@ def test_the_app_sets_itself_up_and_learns_again(
     with TestClient(app, base_url="http://localhost") as client:
         assert client.get("/api/state").json() == {"ready": False}
         assert client.get("/api/data").json() == {"ready": False, "update": None, "years": []}
-        assert run()["update"]["error"] == "Google Drive refused"
-        assert asked == [year - 1]
+        assert run()["update"]["error"] == f"Google refused {year}"
+        assert asked == [year - 1, year]
+        assert Workspace(tmp_path).catalog().patch == "16.24.1"
 
         for name, games in ((f"{year}_LoL_esports.csv", 150), (f"{year}_LoL_esports.csv", 200)):
             write_oracles_elixir(tmp_path / "games.csv", simulated_season(games))

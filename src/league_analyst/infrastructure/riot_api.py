@@ -5,6 +5,7 @@ import os
 import time
 import urllib.error
 import urllib.request
+from http.client import HTTPException
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -116,5 +117,5 @@ class RiotMatches:
                 raise _BusyError(float(error.headers.get("Retry-After") or 10)) from error
             reason = PROBLEMS.get(error.code, f"Riot answered with error {error.code}")
             raise RiotApiError(reason) from error
-        except urllib.error.URLError as error:
+        except (OSError, HTTPException) as error:
             raise RiotApiError("Riot's match service could not be reached") from error

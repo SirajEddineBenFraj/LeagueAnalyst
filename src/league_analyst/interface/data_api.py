@@ -76,8 +76,10 @@ class DataApi:
         return {"started": True}
 
     def _update(self, games: bool) -> Any:
-        yield from update(self._workspace, date.today(), games=games)
-        self._forget()
+        try:
+            yield from update(self._workspace, date.today(), games=games)
+        finally:
+            self._forget()
 
     async def fights(self, request: Request) -> Json:
         self._jobs.start(UPDATE, lambda: learn_fights(self._workspace, FIGHT_GAMES))

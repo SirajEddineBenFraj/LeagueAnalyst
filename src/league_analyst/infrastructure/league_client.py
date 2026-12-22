@@ -9,9 +9,9 @@ import os
 import re
 import ssl
 import time
-import urllib.error
 import urllib.request
 from collections.abc import Callable
+from http.client import HTTPException
 from pathlib import Path
 from typing import Any
 
@@ -98,5 +98,5 @@ class ReplayPlayer:
         try:
             with urllib.request.urlopen(request, timeout=3, context=trust) as response:
                 return dict(json.loads(response.read() or b"{}"))
-        except (urllib.error.URLError, TimeoutError, ValueError):
+        except (OSError, HTTPException, ValueError):
             return None

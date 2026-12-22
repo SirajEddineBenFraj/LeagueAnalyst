@@ -19,8 +19,9 @@ async function follow() {
       const { update } = await api("data", { late: true });
       dispatchEvent(new CustomEvent("dataupdate", { detail: update }));
       if (update.done) {
-        if (update.error) return;
+        // Also after a refusal, because a new patch can arrive without new games.
         const { gamesLearned, newest } = await refresh();
+        if (update.error) return;
         dispatchEvent(new CustomEvent("dataready"));
         return toast(`Ready: ${many(gamesLearned)} games, up to ${day(newest)}`);
       }
@@ -73,7 +74,7 @@ export function dataPage(page) {
       "section",
       { class: "tile stack" },
       h("h2", {}, "If the download is refused"),
-      h("p", { class: "soft" }, "Google limits how often these files can be downloaded in a day. Your browser is often still allowed. Save the file of this year, and add it here."),
+      h("p", { class: "soft" }, "Google often refuses to give these files to an app. Your browser is usually still allowed when you are signed in to Google. Save the file of this year, and add it here."),
       h("div", { class: "bar-row" }, h("a", { class: "button", href: FOLDER, target: "_blank", rel: "noopener" }, "Open the folder"), choose, picker),
     );
 

@@ -7,9 +7,9 @@ import ast
 import hashlib
 import json
 import time
-import urllib.error
 import urllib.request
 from collections.abc import Sequence
+from http.client import HTTPException
 from pathlib import Path
 from typing import Any
 
@@ -70,7 +70,7 @@ class OpGg:
         try:
             with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
                 text = response.read().decode()
-        except (urllib.error.URLError, TimeoutError) as error:
+        except (OSError, HTTPException) as error:
             raise OpGgError("OP.GG could not be reached") from error
         if not text.lstrip().startswith("{"):
             text = [line[5:] for line in text.splitlines() if line.startswith("data:")][-1]
