@@ -2,6 +2,7 @@
 
 import { championPage } from "./champion.js";
 import { api, complete, h, learnChampions, loading, newPage, percent, send, toast } from "./core.js";
+import { dataPage } from "./data.js";
 import { draftPage } from "./draft.js";
 import { slideTab, spot, stage } from "./fx.js";
 import { gamePage } from "./game.js";
@@ -30,6 +31,7 @@ const PAGES = {
   pro: proPage,
   fight: labPage,
   replays: replaysPage,
+  data: dataPage,
 };
 /** How long the old page waits for the new one. After that, the new one opens and shows what it is waiting for. */
 const PATIENCE = 900;
@@ -44,6 +46,8 @@ history.scrollRestoration = "manual";
 
 export async function refresh() {
   state = await api("state");
+  // Nothing is downloaded yet, so there is only one page to show.
+  if (!state.ready) return state;
   learnChampions(state.champions, state.patch);
   document.getElementById("status").textContent =
     `Learned from ${state.gamesLearned.toLocaleString("en")} professional games. ` +
@@ -66,7 +70,7 @@ function light(known, id) {
 async function show() {
   const mine = ++visit, wanted = () => mine === visit;
   const [, name = "", ...rest] = location.hash.split("/").map(decodeURIComponent);
-  const known = name === "game" || name in PAGES ? name : "home";
+  const known = state?.ready === false ? "data" : name === "game" || name in PAGES ? name : "home";
   // Another champion or another opponent is the same kind of place, so it only changes what is inside.
   const next = known === "game" ? `game ${rest[0]}` : known === "prep" ? `prep ${Boolean(rest[0])}` : known;
 
@@ -93,16 +97,31 @@ async function show() {
   place = next;
   here = at;
   document.title = `${side.querySelector(".link.on")?.textContent ?? "Home"}, LeagueAnalyst`;
-  await trip.open({ scrollTo: returned ? scrolled.get(at) : 0 });
+  const top = returned ? scrolled.get(at) : 0;
+  await trip.open({ scrollTo: top });
+  if (top) await returnTo(fresh, top);
+}
+
+/** A page is still short while something is missing. This waits for it, unless somebody scrolls by hand. */
+async function returnTo(shown, top) {
+  const hand = new AbortController();
+  for (const type of ["wheel", "touchstart", "pointerdown", "keydown"]) addEventListener(type, () => hand.abort(), { signal: hand.signal });
+  for (let i = 0; i < 50 && shown.isConnected && !hand.signal.aborted && (shown.scrollTop || scrollY) < top - 1; i++) {
+    shown.scrollTop = top;
+    window.scrollTo(0, top);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  hand.abort();
 }
 
 /** Fills a page. It is out of sight until it is complete. */
 async function build(fresh, known, rest, wanted) {
   try {
     if (!state || known === "replays") await refresh();
-    const game = known === "game" && (await openGame(fresh, rest[0], wanted));
+    if (!state.ready) light("data");
+    const game = state.ready && known === "game" && (await openGame(fresh, rest[0], wanted));
     if (!wanted()) return;
-    leave = (game ? gamePage(fresh, game, rest[0], state) : PAGES[known](fresh, state, rest)) ?? leave;
+    leave = (game ? gamePage(fresh, game, rest[0], state) : PAGES[state.ready ? known : "data"](fresh, state, rest)) ?? leave;
   } catch (error) {
     if (!wanted()) return;
     fresh.replaceChildren(h("div", { class: "empty" }, h("h1", {}, "This page can't be shown"), h("p", {}, error.message), h("a", { class: "button primary", href: "#/home" }, "Go to Home")));
@@ -140,9 +159,9 @@ async function openGame(fresh, name, wanted) {
   return api(address);
 }
 
-document.getElementById("find-all").onclick = () => state && openPalette(state);
+document.getElementById("find-all").onclick = () => state?.ready && openPalette(state);
 addEventListener("keydown", (event) => {
-  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k" && state) {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k" && state?.ready) {
     event.preventDefault();
     openPalette(state);
   }

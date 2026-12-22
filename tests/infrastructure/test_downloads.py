@@ -27,6 +27,8 @@ PAGES = {
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         self.send_response(200)
+        if self.path == "/broken":
+            self.send_header("Content-Length", "999")
         self.send_header("Content-Type", "text/html" if self.path == "/page" else "text/csv")
         self.end_headers()
         self.wfile.write(PAGES.get(self.path, CONTENT))
@@ -50,7 +52,11 @@ def test_saves_a_file_with_the_right_fingerprint(server: str, tmp_path: Path) ->
 
 @pytest.mark.parametrize(
     ("path", "fingerprint", "message"),
-    [("/page", None, "web page"), ("/data", "0" * 64, "not the expected file")],
+    [
+        ("/page", None, "web page"),
+        ("/data", "0" * 64, "not the expected file"),
+        ("/broken", None, "connection broke"),
+    ],
 )
 def test_leaves_nothing_behind_when_the_file_is_wrong(
     server: str, tmp_path: Path, path: str, fingerprint: str | None, message: str
@@ -64,6 +70,11 @@ def test_finds_the_file_of_a_year() -> None:
     assert find_match_file(LISTING, 2026) == "def_2"
     with pytest.raises(DownloadError, match="no match data for 2030"):
         find_match_file(LISTING, 2030)
+
+
+def test_says_when_a_site_cannot_be_reached(tmp_path: Path) -> None:
+    with pytest.raises(DownloadError, match="Could not reach"):
+        download("http://127.0.0.1:9/data", tmp_path / "2026.csv")
 
 
 def test_downloads_an_icon_for_every_champion(server: str, tmp_path: Path) -> None:

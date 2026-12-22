@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from datetime import datetime
 
-from league_analyst.domain.draft import Draft
+from league_analyst.domain.draft import Draft, Side
 
 
 @dataclass(frozen=True)
@@ -21,3 +21,7 @@ class Match:
     draft: Draft
     blue_won: bool
     checkpoints: tuple[Checkpoint, ...] = ()
+    first_pick: Side = Side.BLUE
+    moves: tuple[str, ...] = ()
+    """All twenty bans and picks in draft order. Empty when the source doesn't know them."""
+    minutes: float | None = None

@@ -5,7 +5,9 @@ from dataclasses import dataclass, field, replace
 from itertools import permutations
 
 from league_analyst.domain.draft import Action, Draft, Role, Side, TeamDraft, draft_order
+from league_analyst.domain.draft_habits import DraftHabits, Guess
 from league_analyst.domain.draft_history import DraftHistory
+from league_analyst.domain.draft_timing import DraftTiming, TimingHistory
 from league_analyst.domain.logistic import LogisticModel
 
 SUGGESTIONS = 6
@@ -52,12 +54,24 @@ class DraftView:
     next_action: Action | None
     next_side: Side | None
     suggestions: tuple[Suggestion, ...]
+    likely: tuple[Guess, ...] = ()
+    """What this team will probably do, which is not always what it should do."""
+    timing: DraftTiming | None = None
+    """Only for finished drafts, and only when one side clearly gets better with time."""
 
 
 class DraftRoom:
-    def __init__(self, history: DraftHistory, model: LogisticModel) -> None:
+    def __init__(
+        self,
+        history: DraftHistory,
+        model: LogisticModel,
+        habits: DraftHabits | None = None,
+        timing: TimingHistory | None = None,
+    ) -> None:
         self._history = history
         self._model = model
+        self._habits = habits or DraftHabits()
+        self._timing = timing or TimingHistory()
 
     def view(self, teams: Teams, champions: Sequence[str]) -> DraftView:
         """`champions` are the bans and picks so far, in draft order."""
@@ -77,12 +91,15 @@ class DraftRoom:
             change = chance - steps[-1].blue_chance
             steps.append(Step(move, chance, change if move.side is Side.BLUE else -change))
         action, side = order[len(moves)] if len(moves) < len(order) else (None, None)
+        draft = self._draft(teams, moves)
         return DraftView(
-            draft=self._draft(teams, moves),
+            draft=draft,
             steps=tuple(steps),
             next_action=action,
             next_side=side,
             suggestions=self._suggest(teams, moves, action, side) if action and side else (),
+            likely=self._habits.guess(draft, side, action, used) if action and side else (),
+            timing=None if action else self._timing.judge(draft),
         )
 
     def _suggest(

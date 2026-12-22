@@ -23,6 +23,7 @@ from league_analyst.infrastructure.downloads import (
     download_minimap_detector,
 )
 from league_analyst.infrastructure.replay_library import league_folders
+from league_analyst.interface.updates import FIGHT_GAMES, learn_fights
 from league_analyst.interface.web import App
 from league_analyst.interface.workspace import Workspace
 
@@ -56,7 +57,7 @@ def _parser() -> argparse.ArgumentParser:
 
     fights = commands.add_parser("learn-fights", help="learn which fights are won, and why")
     fights.add_argument(
-        "--games", type=int, default=900, help="how many of the newest professional games to use"
+        "--games", type=int, default=FIGHT_GAMES, help="how many of the newest professional games"
     )
     fights.set_defaults(run=_learn_fights)
 
@@ -127,17 +128,23 @@ def _train(workspace: Workspace, options: argparse.Namespace) -> None:
     workspace.knowledge.save(knowledge)
     print(f"Before the game: {_describe_quality(knowledge.draft_quality)}")
     print(f"During the game: {_describe_quality(knowledge.win_quality)}")
+    habits = knowledge.habit_quality
+    print(
+        f"The next move in a draft: among five guesses for {habits.picks:.0%} of picks and "
+        f"{habits.bans:.0%} of bans, in {habits.drafts} unseen drafts"
+    )
+    for check in knowledge.timing.checks:
+        length = f"up to {check.until} minutes" if check.until else "and longer"
+        print(f"Drafts for late won {check.won:.0%} of {check.games} games {length}")
     saved = workspace.pro_library().save(workspace.match_history().pro_games())
     print(f"Pro library: {saved} games")
 
 
 def _learn_fights(workspace: Workspace, options: argparse.Namespace) -> None:
-    """New games come from Leaguepedia at a gentle pace, about two each second."""
-    for left in workspace.pro_fights().collect(options.games):
-        print(f"\r{left} games to collect   ", end="", flush=True)
-    print("\rLearning from the fights...    ")
-    knowledge = workspace.learn_fights()()
-    workspace.fights.save(knowledge)
+    for step in learn_fights(workspace, options.games):
+        print(f"\r{step}   ", end="", flush=True)
+    print()
+    knowledge = workspace.fights.load()
     print(f"Knowing where everyone is: {_describe_quality(knowledge.quality)}")
     print(f"From gold and levels only: {_describe_quality(knowledge.quality_without_positions)}")
 

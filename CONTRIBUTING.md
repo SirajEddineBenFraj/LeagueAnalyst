@@ -22,6 +22,16 @@ feat(draft): score champion pairs against their expected win rate
 fix(video): ignore clock readings shown during replays
 ```
 
+## Checks
+
+```
+ruff check . && ruff format --check . && mypy
+pytest -n auto
+node --test tests/browser/app.test.mjs
+```
+
+The last one uses the app with a real mouse, on an invented season and without the Internet. It needs Node 22 and an installed Chrome or Edge, and finds `python` in the active environment.
+
 ## Pull requests
 
 1. Title in the same format as a commit, because it becomes the commit on `main`.

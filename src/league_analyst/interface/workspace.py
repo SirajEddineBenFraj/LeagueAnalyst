@@ -192,16 +192,23 @@ class Workspace:
     def has_riot_key(self) -> bool:
         return load_key(self.riot_key) is not None
 
+    def has_champions(self) -> bool:
+        return (self.champions / "champion.json").is_file()
+
+    def is_ready(self) -> bool:
+        """False until the first update has run."""
+        return self.has_champions() and self.knowledge_file.is_file()
+
     def catalog(self) -> ChampionCatalog:
-        if not (self.champions / "champion.json").is_file():
-            raise FileNotFoundError("Run `league-analyst fetch-vision` first")
+        if not self.has_champions():
+            raise FileNotFoundError("Get the newest games first, on the Data page")
         return ChampionCatalog.load(self.champions)
 
     def load_knowledge(self) -> Knowledge:
         try:
             return self.knowledge.load()
         except FileNotFoundError as error:
-            raise FileNotFoundError("Run `league-analyst train` first") from error
+            raise FileNotFoundError("Get the newest games first, on the Data page") from error
 
     def _locator(self, catalog: ChampionCatalog) -> ChampionLocator:
         if self.minimap_detector.is_file() and find_spec("ultralytics"):

@@ -11,6 +11,9 @@ import { proGame } from "./pro.js";
 
 const TOTAL = 20;
 const FEWEST_PLAYED = 2;
+/** The plan where the app drafts for the other team. It has one name, so practising never fills your list. */
+const PRACTICE = "practice";
+const THINKING = 1300;
 const other = (side) => (side === "blue" ? "red" : "blue");
 const newId = () => `plan-${Date.now().toString(36)}`;
 const newGame = (first = "blue") => ({ champions: [], first_team_side: first, first_pick: "blue", won_by_first_team: null, note: "" });
@@ -28,6 +31,7 @@ export function draftPage(page, state) {
   const rosters = Object.fromEntries(state.teams.map((team) => [team.name, team.players]));
   let { id, series, number } = { id: newId(), series: newSeries(), number: 0, ...store.get("series", {}) };
   number = Math.min(number, series.games.length - 1);
+  let shows = store.get("draft-shows", "best"), said = null;
   let plans = {}, role = null, search = "", request = 0, open = null, view = null, similar = null, saving, squad = null, preps = {};
   const pools = {};
   const keep = keeper();
@@ -40,6 +44,14 @@ export function draftPage(page, state) {
   const game = () => series.games[number];
   const teamOn = (side) => series.teams[(game().first_team_side === "blue") === (side === "blue") ? 0 : 1];
   const usedBefore = (count) => (series.fearless ? series.games.slice(0, count).flatMap(picksOf) : []);
+
+  /** The side the app drafts for, while practising. */
+  const rival = () => {
+    if (id !== PRACTICE) return null;
+    const theirs = series.teams[1].name === squad?.name ? 0 : 1;
+    return SIDES.find((side) => teamOn(side) === series.teams[theirs]);
+  };
+  const sideAt = (count) => view.steps[count + 1]?.move.side;
 
   const playersOf = (name) => (name === squad?.name ? squad.players : rosters[name] ?? {});
 
@@ -86,7 +98,32 @@ export function draftPage(page, state) {
     drawBoard();
     drawPanel();
     if (before !== undefined && !flying) odds(board, [before * 100, 100 - before * 100]);
+    if (view.next_side && view.next_side === rival() && view.likely.length) setTimeout(() => mine === request && page.isConnected && answer(), THINKING);
     return true;
+  }
+
+  /** The other team moves: often what is likeliest, and sometimes something else, as real teams do. */
+  function answer() {
+    let left = Math.random() * view.likely.reduce((sum, guess) => sum + guess.chance, 0);
+    const guess = view.likely.find(({ chance }) => (left -= chance) <= 0) ?? view.likely[0];
+    said = { ...guess, action: view.next_action, team: teamOn(view.next_side).name };
+    choose(guess.champion, panel.querySelector(`.suggestions img[alt="${CSS.escape(guess.champion)}"]`));
+  }
+
+  function practise() {
+    const { name, teams, best_of, fearless } = series, { first_team_side, first_pick } = game();
+    if (id === PRACTICE) {
+      id = newId();
+      series = { ...series, name: `${name}, both sides` };
+      toast("You draft both sides now. This is a plan of its own");
+      return update();
+    }
+    id = PRACTICE;
+    number = 0;
+    const theirs = teams[teams[1].name === squad?.name ? 0 : 1].name;
+    series = { name: `Practice against ${theirs}`, teams: structuredClone(teams), best_of, fearless, games: [{ ...newGame(first_team_side), first_pick }] };
+    said = similar = null;
+    goTo(0);
   }
 
   let flying = false;
@@ -217,8 +254,9 @@ export function draftPage(page, state) {
       h("select", { "aria-label": "Length", onchange: (event) => { const length = Number(event.target.value); if (length < series.games.length) { toast("This plan already has more games than that"); return drawBoard(); } series.best_of = length; update(); } }, [1, 3, 5].map((n) => h("option", { value: n, selected: n === series.best_of }, `Best of ${n}`))),
       h("button", { "aria-pressed": String(series.fearless), title: "Every champion can only be picked once in the series", onclick: () => { series.fearless = !series.fearless; update(); } }, "Fearless"),
       used > 0 && h("span", { class: "soft" }, `${used} champions used`),
-      h("span", { class: "spacer" }),
-      h("button", { onclick: () => inviteBox(series, number) }, "Draft online"),
+      h("div", { class: "actions" },
+      h("button", { "aria-pressed": String(id === PRACTICE), title: id === PRACTICE ? "Stop, and draft both sides yourself" : `The app drafts for the other team, the way ${series.teams[1].name} really do`, disabled: !view.likely.length && Boolean(view.next_action), onclick: practise }, "Practice"),
+      h("button", { onclick: () => inviteBox(series, number) }, "Draft online")),
     );
   }
 
@@ -247,30 +285,47 @@ export function draftPage(page, state) {
   function drawPanel(way) {
     const { next_action: action, next_side: side } = view;
     if (similar) return drawSimilar();
-    const locked = number < series.games.length - 1;
+    const locked = number < series.games.length - 1, thinking = action && side === rival();
+    const likely = view.likely.length > 0 && (thinking || shows === "likely"), team = action && teamOn(side).name;
+    const about = thinking
+      ? `${team} are thinking. This is what they usually do here.`
+      : likely
+        ? `What ${team} will probably ${action}. The real one is among the first five ${percent(state.habits[action])} of the time.`
+        : action === "ban" ? "Best bans are champions the other team would gain most from." : "Best picks add the most to the win chance right now.";
     const head = action
-      ? h("header", { class: "turn" }, h("h1", { class: side }, `${title(side)} ${action}s`), h("p", {}, action === "ban" ? "Best bans are champions the other team would gain most from." : "Best picks add the most to the win chance right now."))
+      ? h("header", { class: "turn" }, said && rival() && !thinking && h("p", { class: "said" }, h("strong", {}, `${said.team} ${said.action === "ban" ? "banned" : "picked"} ${said.champion}. `), said.reason), h("h1", { class: side }, `${title(side)} ${action}s`), h("p", {}, about))
       : h("header", { class: "turn" }, h("h1", {}, "Draft complete"), h("p", {}, summary()));
+    const which = view.likely.length > 0 && !thinking && choices("Which champions to show", [["best", "Best"], ["likely", "Likely"]], shows, (next, way) => { shows = next; store.set("draft-shows", next); drawPanel(way); });
+    const line = (champion, note, about, number) =>
+      h(
+        "li",
+        {},
+        h(
+          "button",
+          {
+            disabled: thinking,
+            onclick: (event) => choose(champion, event.currentTarget.querySelector(":scope > img")),
+            // Pictures are large, so they load when somebody points at them.
+            onpointerenter: (event) => event.currentTarget.querySelector(".art") ?? event.currentTarget.prepend(art(champion, side)),
+          },
+          championIcon(champion),
+          h("span", {}, h("strong", {}, champion), h("small", { title: about }, note)),
+          number,
+        ),
+      );
     const suggestions = h(
       "ol",
       { class: "suggestions dim" },
-      view.suggestions.map((option) =>
-        h(
-          "li",
-          {},
-          h(
-            "button",
-            {
-              onclick: (event) => choose(option.champion, event.currentTarget.querySelector(":scope > img")),
-              // Pictures are large, so they load when somebody points at them.
-              onpointerenter: (event) => event.currentTarget.querySelector(".art") ?? event.currentTarget.prepend(art(option.champion, side)),
-            },
-            championIcon(option.champion),
-            h("span", {}, h("strong", {}, option.champion), h("small", { title: `Games by ${action === "ban" ? "their" : "your"} player` }, `${title(option.role)}, ${option.games ? `played ${option.games}×` : "never played"}`)),
-            h("b", { class: option.gain >= 0 ? "up" : "down" }, points(option.gain, action === "ban" ? 2 : 1)),
+      likely
+        ? view.likely.slice(0, thinking ? undefined : view.suggestions.length).map((guess) => line(guess.champion, guess.reason, guess.reason, h("b", { title: `Chance that this is the next ${action}` }, percent(guess.chance))))
+        : view.suggestions.map((option) =>
+            line(
+              option.champion,
+              `${title(option.role)}, ${option.games ? `played ${option.games}×` : "never played"}`,
+              `Games by ${action === "ban" ? "their" : "your"} player`,
+              h("b", { class: option.gain >= 0 ? "up" : "down" }, points(option.gain, action === "ban" ? 2 : 1)),
+            ),
           ),
-        ),
-      ),
     );
     const field = h("input", { type: "search", placeholder: "Search champions", "aria-label": "Search champions", value: search, oninput: (event) => { search = event.target.value; drawGrid(action); }, onkeydown: (event) => { if (event.key === "Enter") grid.querySelector("button:not(:disabled)")?.click(); } });
     const filters = h(
@@ -290,20 +345,40 @@ export function draftPage(page, state) {
       [
         head,
         empty && !locked && choices("Who picks first", SIDES.map((s) => [s, `${title(s)} picks first`]), game().first_pick ?? "blue", (first) => { game().first_pick = first; update(); }),
-        action ? [banList, suggestions, h("div", { class: "find" }, field, filters), h("p", { class: "pool-key" }, SIDES.map((s) => h("span", { class: s }, `${teamOn(s).name} plays it`))), grid] : afterDraft(),
+        thinking ? suggestions : action ? [banList, which, suggestions, h("div", { class: "find" }, field, filters), h("p", { class: "pool-key" }, SIDES.map((s) => h("span", { class: s }, `${teamOn(s).name} plays it`))), grid] : afterDraft(),
         picked >= 3 && h("button", { onclick: findSimilar }, "Find pro games like this"),
         h(
           "footer",
           {},
-          h("button", { disabled: empty || locked, title: locked ? "Later games build on this one" : null, onclick: () => { game().champions.pop(); open = null; update(); } }, "Undo"),
-          h("button", { disabled: empty || locked, onclick: () => { game().champions = []; open = null; update(); } }, "Restart"),
+          h("button", { disabled: empty || locked, title: locked ? "Later games build on this one" : null, onclick: undo }, "Undo"),
+          h("button", { disabled: empty || locked, onclick: () => { game().champions = []; open = said = null; update(); } }, "Restart"),
           h("button", { disabled: !empty || locked, title: empty ? null : "Restart the draft first", onclick: () => { game().first_team_side = other(game().first_team_side); update(); } }, "Swap sides"),
           number > 0 && !locked && h("button", { onclick: () => { series.games.pop(); series.games.at(-1).won_by_first_team = null; goTo(number - 1); } }, "Remove this game"),
         ),
       ].flat().filter(Boolean),
       way,
     );
-    if (action) drawGrid(action);
+    if (action && !thinking) drawGrid(action);
+  }
+
+  function undo() {
+    const { champions } = game();
+    champions.pop();
+    // While practising, it goes back to your own last move.
+    while (rival() && champions.length && sideAt(champions.length) === rival()) champions.pop();
+    open = said = null;
+    update();
+  }
+
+  function timing({ side, champions, checks }) {
+    const length = (until, i) => (until ? `${i ? checks[i - 1].until : 0}–${until} min` : `${checks[i - 1].until}+ min`);
+    return h(
+      "section",
+      { class: "timing" },
+      h("h2", {}, `${teamOn(side).name} get better with time`),
+      h("p", { class: "small" }, `Mostly through ${champions.join(" and ")}, so ${teamOn(other(side)).name} want to win early. Drafts like this one won:`),
+      h("ol", {}, checks.map((check, i) => h("li", { title: `${check.games} games the app had not seen` }, h("b", {}, percent(check.won)), h("small", {}, length(check.until, i))))),
+    );
   }
 
   function afterDraft() {
@@ -321,6 +396,7 @@ export function draftPage(page, state) {
       update();
     };
     return [
+      view.timing && timing(view.timing),
       h("h2", {}, over ? "Series decided. Who won this game?" : "Who won this game?"),
       choices("Winner", [[true, first], [false, second]], result, finish),
       h("p", { class: "small" }, "Press a champion to see its lane plan."),

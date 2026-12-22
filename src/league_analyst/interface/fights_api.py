@@ -86,6 +86,6 @@ class FightsApi:
         if self._judge is None or self._judge[0] != version:
             judge = self._workspace.load_fights()
             if judge is None:
-                raise FileNotFoundError("Run `league-analyst learn-fights` first")
+                raise FileNotFoundError("Press Learn fights first, on the Data page")
             self._judge = version, judge
         return self._judge[1]

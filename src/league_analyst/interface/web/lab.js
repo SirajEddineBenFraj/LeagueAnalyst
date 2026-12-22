@@ -29,7 +29,7 @@ function load() {
 }
 
 export function labPage(page, state) {
-  if (!state.knowsFights) return void page.replaceChildren(h("div", { class: "empty" }, h("h1", {}, "Can we fight?"), h("p", { class: "hint" }, "Run “league-analyst learn-fights” once. It collects 900 professional games in about eight minutes.")));
+  if (!state.knowsFights) return void page.replaceChildren(h("div", { class: "empty" }, h("h1", {}, "Can we fight?"), h("p", { class: "soft" }, "The app has to learn from professional fights first. That takes about eight minutes, once."), h("a", { class: "button primary", href: "#/data" }, "Go to Data")));
   const kept = load();
   let setup = kept ?? fresh();
   let known = {}, request = 0, waiting, map;
