@@ -43,7 +43,11 @@ Slow work runs in the background (`jobs.py`). The page asks again until it is do
 
 Online drafts are served by a second server that only knows rooms. It starts when the user shares a room, so other people can never reach the app itself.
 
-`fx.js` draws everything that gives the app its look: dithered portraits, pixel wipes, grain, press flashes and counting numbers. It respects the system setting for reduced motion.
+Three modules hold everything that moves, and each of them respects the system setting for reduced motion:
+
+- `travel.js` takes you from page to page. The new page is built and painted out of sight, and opens out of what you pressed once it is complete. Nothing arrives in pieces: a page waits for every answer asked for with `api()`, unless it is marked `late`.
+- `draftfx.js` is a pick and a ban: the champion flies to its place, and the odds follow.
+- `fx.js` has the parts they share: springs, sliding tabs, numbers that roll, and the dithered portraits and grain.
 
 ## Outside services
 

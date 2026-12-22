@@ -163,7 +163,8 @@ a.tile:hover, button.tile:hover:not(:disabled) { background: linear-gradient(#1b
 .side .find-all { justify-content: space-between; margin-top: 14px; background: var(--tile); color: var(--soft); }
 .side .find-all kbd { font: inherit; font-size: 12px; }
 .status { margin-top: auto; padding: 0 10px; color: var(--soft); font-size: 13px; }
-main { height: 100vh; overflow: auto; background: var(--ground); scrollbar-gutter: stable; }
+/* A layer of its own all the time, so that opening it never paints it a second time. */
+main { position: relative; height: 100vh; overflow: auto; background: var(--ground); scrollbar-gutter: stable; will-change: opacity, clip-path; }
 
 /* Going from page to page: the old page stays under a veil, and the new one opens over it. */
 .veil, .sweep, .edge { position: fixed; pointer-events: none; }
@@ -176,7 +177,7 @@ main { height: 100vh; overflow: auto; background: var(--ground); scrollbar-gutte
 .sliding > li[aria-selected="true"] a { background: none !important; }
 .tab { position: absolute; z-index: -1; background: var(--ink); clip-path: var(--step-small); pointer-events: none; }
 .sliding > :is([aria-pressed="true"], [aria-selected="true"], .on) { background: none !important; }
-.page { display: grid; gap: 20px; max-width: 1640px; padding: 30px 28px 60px; }
+.page { display: grid; gap: 20px; width: 100%; max-width: 1760px; margin: 0 auto; padding: 30px 28px 60px; }
 .page > header:is(:not([class]), .lead) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 2px 24px; }
 .page > header > p { grid-column: 1; max-width: 640px; color: var(--soft); }
 .page > header > .bar-row { grid-row: 1 / span 2; grid-column: 2; justify-content: flex-end; }
@@ -693,7 +694,7 @@ em.red { background: var(--red); }
 .hero > .art { z-index: -1; left: 40%; mask: linear-gradient(90deg, transparent 6%, #000 40%); }
 .hero h1 { font-size: clamp(56px, 8vw, 112px); line-height: 0.86; }
 .figure b { display: block; font-size: 52px; line-height: 1; }
-.steps-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); gap: 8px; }
+.steps-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(min(230px, 100%), 30%), 1fr)); gap: 8px; }
 .steps-grid .tile { padding: 16px 18px; }
 .steps-grid small { display: block; margin-bottom: 8px; }
 .steps-grid p { margin-top: 8px; color: var(--soft); font-size: 13px; }
@@ -766,7 +767,7 @@ em.red { background: var(--red); }
 .team-card .button { justify-self: start; }
 .new-prep { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
 .new-prep .who { flex: 1 1 260px; }
-.opponent-list, .tools { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 6px; }
+.opponent-list, .tools { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(270px, 100%), 1fr)); gap: 6px; }
 @media (min-width: 1181px) { .tools { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .tool, .reviewed { display: grid; align-content: start; gap: 4px; padding: 16px 20px; text-decoration: none; }
 .opponent { display: grid; align-content: end; gap: 6px; min-height: 148px; padding: 16px 20px; overflow: hidden; text-decoration: none; isolation: isolate; }
@@ -1011,6 +1012,13 @@ body.room { display: block; }
   .map-view .centre { flex-direction: column; height: auto; }
   .map-view .centre .screen { flex: none; width: 100%; aspect-ratio: 16 / 9; }
   .map-view .centre .stage { width: 100%; height: auto; }
+  .theatre { grid-template: auto / minmax(0, 1fr); height: auto; }
+  .pro-builds li { grid-template-columns: 5px minmax(0, 1fr); gap: 6px 14px; }
+  .pro-builds li::before { grid-row: 1 / span 2; }
+  .pro-builds li > :nth-child(2) { grid-column: 2; }
+  .fight-detail { margin-top: 20px; }
+  .beside { display: grid; grid-template: auto / minmax(0, 1fr); }
+  .fight-detail .odds { display: grid; gap: 6px; }
   .chart { height: 130px; margin-top: 10px; }
   .replay { grid-template-columns: 52px minmax(0, 1fr) 128px; }
   .pro-game { grid-template-columns: minmax(0, 1fr) auto; }
@@ -1055,7 +1063,7 @@ body.room { display: block; }
   .form i { height: 20px; }
   .findings, .habits { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .findings li { padding: 5px 0; opacity: 1 !important; transform: none !important; }
-  .scouted { grid-template-columns: repeat(5, minmax(0, 1fr)); break-inside: avoid; }
+  .scouted { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .scouted li button { grid-template-columns: 24px minmax(0, 1fr) auto 36px; min-height: 26px; }
   .risks { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 24px; }
   .risks a { padding: 3px 0; }

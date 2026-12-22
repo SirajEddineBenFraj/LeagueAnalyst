@@ -79,7 +79,9 @@ export function travel(old, next, { near = false } = {}) {
   Object.assign(old.style, { position: "fixed", left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px`, zIndex: 0, pointerEvents: "none" });
   old.scrollTop = scroll;
   old.inert = true;
-  next.style.visibility = "hidden";
+  // All but invisible, and not hidden: the browser then paints the page before it opens, and not while.
+  Object.assign(next.style, { opacity: 0.001, zIndex: 2, pointerEvents: "none" });
+  next.inert = true;
   old.after(next);
 
   const place = (node) => (fixed.push(node), document.body.append(node), node);
@@ -113,7 +115,8 @@ export function travel(old, next, { near = false } = {}) {
     for (const node of fixed) node.remove();
     if (opened) {
       old.remove();
-      next.style.clipPath = next.style.zIndex = "";
+      next.removeAttribute("style");
+      next.inert = false;
       return;
     }
     // Somebody pressed another link first, so the old page comes back to life for that trip.
@@ -126,11 +129,13 @@ export function travel(old, next, { near = false } = {}) {
 
   async function open({ scrollTo = 0 } = {}) {
     if (over) return;
+    // From here on this is the page, also when somebody presses another link before it is seen.
     opened = true;
+    if (!still) await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     if (!still && !near && start.shoots) await fixed.at(-1).getAnimations()[0]?.finished.catch(() => {});
     if (over) return;
-    next.style.visibility = "";
-    next.style.zIndex = 2;
+    next.inert = false;
+    next.style.opacity = next.style.pointerEvents = "";
     // On a phone the window scrolls, and everywhere else the page does.
     window.scrollTo(0, scrollTo);
     next.scrollTop = scrollTo;
