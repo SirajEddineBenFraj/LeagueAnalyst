@@ -36,7 +36,7 @@ You need Python 3.12 or newer. These commands are for PowerShell on Windows.
    league-analyst app
    ```
 
-3. Press **Set up LeagueAnalyst**. It downloads the match data and champion icons (about 170 MB) and learns from every game, which takes a few minutes. If Google Drive refuses the match data, the same page lets you add the file yourself.
+3. Press **Set up LeagueAnalyst**. It downloads the match data and champion icons (about 170 MB) and learns from every game, which takes a few minutes. Google Drive often refuses to give the match data to an app. The same page then has a link to the file and a button to add it yourself.
 
 4. For the odds of fights, open **Data** and press **Learn fights**. It collects 900 professional games from Leaguepedia (about 80 MB) at a gentle pace, so it takes around eight minutes.
 

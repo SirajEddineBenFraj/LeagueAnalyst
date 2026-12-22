@@ -8,6 +8,7 @@ import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
+from http.client import HTTPException
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
@@ -152,7 +153,7 @@ class YouTube:
             }
             problem = problems.get(error.code, f"YouTube answered with error {error.code}")
             raise YouTubeError(problem) from error
-        except (urllib.error.URLError, TimeoutError) as error:
+        except (OSError, HTTPException) as error:
             raise YouTubeError("YouTube could not be reached") from error
 
 

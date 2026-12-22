@@ -10,11 +10,10 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from http.client import HTTPResponse
 from pathlib import Path
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit
 
 ORACLES_ELIXIR_FOLDER = "1gLSw0RLjBbtaNy0dgnGQDAZOHIgCe-HH"
-ORACLES_ELIXIR_PAGE = f"https://drive.google.com/drive/folders/{ORACLES_ELIXIR_FOLDER}"
 DATA_DRAGON = "https://ddragon.leagueoflegends.com"
 # Pinned to one version and checked by fingerprint, because model files can contain code.
 MINIMAP_DETECTOR = (
@@ -33,13 +32,20 @@ class NotPublishedError(DownloadError):
     pass
 
 
+class RefusedError(DownloadError):
+    """The site answered, but not with the file."""
+
+
 @contextmanager
 def _open(url: str) -> Iterator[HTTPResponse]:
     try:
         with urllib.request.urlopen(url, timeout=TIMEOUT_SECONDS) as response:
             yield response
-    except URLError as error:
-        raise DownloadError(f"Could not reach {urlsplit(url).netloc}: {error.reason}") from error
+    except HTTPError as error:
+        raise RefusedError(f"{urlsplit(url).netloc} refused: {error.reason}") from error
+    except (URLError, ConnectionError, TimeoutError) as error:
+        reason = getattr(error, "reason", error)
+        raise DownloadError(f"Could not reach {urlsplit(url).netloc}: {reason}") from error
 
 
 def download(url: str, target: Path, sha256: str | None = None) -> None:
@@ -48,7 +54,7 @@ def download(url: str, target: Path, sha256: str | None = None) -> None:
     unfinished = target.with_name(target.name + ".part")
     with _open(url) as response:
         if response.headers.get_content_type() == "text/html":
-            raise DownloadError(f"{url} answered with a web page instead of {target.name}")
+            raise RefusedError(f"{url} answered with a web page instead of {target.name}")
         with unfinished.open("wb") as file:
             shutil.copyfileobj(response, file)
         size = response.headers["Content-Length"]
@@ -73,11 +79,11 @@ def download_match_data(year: int, folder: Path) -> Path:
     target = folder / f"{year}.csv"
     try:
         download(f"https://drive.usercontent.google.com/download?{query}", target)
-    except DownloadError as error:
-        raise DownloadError(
-            f"Google Drive refused the {year} match data, usually because too many people "
-            f"downloaded it today. Try again later, or download it in your browser from "
-            f"{ORACLES_ELIXIR_PAGE} and save it as {target}"
+    except RefusedError as error:
+        raise RefusedError(
+            f"Google refused the match file of {year}, usually because too many people downloaded "
+            f"it. Your browser is usually still allowed when you are signed in to Google: on the "
+            f"Data page, open the folder, save the file that begins with {year}, and add it"
         ) from error
     return target
 

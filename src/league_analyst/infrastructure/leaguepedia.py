@@ -9,9 +9,9 @@ import gzip
 import json
 import threading
 import time
-import urllib.error
 import urllib.request
 from collections.abc import Sequence
+from http.client import HTTPException
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
@@ -171,7 +171,7 @@ class Leaguepedia:
                 if response.headers.get("Content-Encoding") == "gzip":
                     content = gzip.decompress(content)
                 return dict(json.loads(content))
-        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as error:
+        except (OSError, HTTPException, json.JSONDecodeError) as error:
             problem = "Leaguepedia didn't answer. Try again in a minute"
             raise LeaguepediaError(problem) from error
         finally:

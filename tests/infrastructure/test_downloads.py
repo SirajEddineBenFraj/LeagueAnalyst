@@ -8,6 +8,7 @@ import pytest
 
 from league_analyst.infrastructure.downloads import (
     DownloadError,
+    RefusedError,
     download,
     download_champion_icons,
     find_match_file,
@@ -26,7 +27,7 @@ PAGES = {
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
-        self.send_response(200)
+        self.send_response(429 if self.path == "/busy" else 200)
         if self.path == "/broken":
             self.send_header("Content-Length", "999")
         self.send_header("Content-Type", "text/html" if self.path == "/page" else "text/csv")
@@ -64,6 +65,15 @@ def test_leaves_nothing_behind_when_the_file_is_wrong(
     with pytest.raises(DownloadError, match=message):
         download(server + path, tmp_path / "2026.csv", fingerprint)
     assert list(tmp_path.iterdir()) == []
+
+
+def test_tells_a_refusal_from_a_broken_connection(server: str, tmp_path: Path) -> None:
+    for path in ("/page", "/busy"):
+        with pytest.raises(RefusedError):
+            download(server + path, tmp_path / "2026.csv")
+    with pytest.raises(DownloadError) as broken:
+        download(f"{server}/broken", tmp_path / "2026.csv")
+    assert not isinstance(broken.value, RefusedError)
 
 
 def test_finds_the_file_of_a_year() -> None:

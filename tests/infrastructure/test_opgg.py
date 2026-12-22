@@ -36,6 +36,8 @@ class Services(BaseHTTPRequestHandler):
     broken: bool
 
     def do_POST(self) -> None:
+        # Hanging up on a question nobody read breaks the connection on Windows.
+        self.rfile.read(int(self.headers["Content-Length"]))
         self.server.asked.append("opgg")  # type: ignore[attr-defined]
         failed = self.server.broken  # type: ignore[attr-defined]
         result = {"isError": True} if failed else {"content": [{"text": LEADERBOARD}]}
