@@ -118,8 +118,9 @@ export const itemIcon = (id) => `${DRAGON}/${patch}/img/item/${id}.png`;
 export const runeList = () => (runeList.answer ??= fetch(`${DRAGON}/${patch}/data/en_US/runesReforged.json`).then((r) => r.json()).then((styles) =>
   Object.fromEntries(styles.flatMap((style) => [style, ...style.slots.flatMap((slot) => slot.runes)]).map((rune) => [rune.id, { name: rune.name, icon: `${DRAGON}/img/${rune.icon}` }]))));
 export const iconOf = (champion) => `/icons/${keys[champion] ?? "None"}.png`;
+/** Riot spells one of these files differently from everywhere else. */
 export const splashOf = (champion) =>
-  `https://ddragon.leagueoflegends.com/cdn/img/champion/centered/${keys[champion] ?? "None"}_0.jpg`;
+  `${DRAGON}/img/champion/centered/${(keys[champion] ?? "None").replace("Fiddlesticks", "FiddleSticks")}_0.jpg`;
 
 export function championIcon(champion, props = {}) {
   return h("img", { src: iconOf(champion), alt: champion, title: champion, loading: "lazy", ...props });

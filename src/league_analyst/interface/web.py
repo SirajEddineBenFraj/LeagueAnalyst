@@ -29,6 +29,7 @@ from league_analyst.infrastructure.replay_library import ReplayLibrary, SavedRep
 from league_analyst.infrastructure.rofl import read_patch
 from league_analyst.interface.answers import PAGES, Pages, answer
 from league_analyst.interface.builds_api import BuildsApi
+from league_analyst.interface.data_api import DataApi
 from league_analyst.interface.fights_api import FightsApi
 from league_analyst.interface.jobs import Jobs
 from league_analyst.interface.pro_api import ProApi
@@ -68,6 +69,7 @@ class App:
                 Route("/video/{name}", self.video),
                 *self._pro.routes,
                 *BuildsApi(self._workspace).routes,
+                *DataApi(files, self._jobs, self._load_knowledge, self._forget).routes,
                 *FightsApi(self._workspace).routes,
                 *SavedApi("plans", Series, self._workspace.plans(), show_series).routes,
                 *SavedApi("tierlists", TierList, files.tier_lists(), _show(TierList)).routes,
@@ -91,7 +93,14 @@ class App:
     async def state(self, request: Request) -> Json:
         return await run_in_threadpool(self._state)
 
+    def _forget(self) -> None:
+        """After an update, nothing from before it should be shown."""
+        self._library = None
+        self._jobs.forget()
+
     def _state(self) -> Json:
+        if not self._workspace.is_ready():
+            return {"ready": False}
         catalog = self._workspace.catalog()
         knowledge = self._load_knowledge()
         history = knowledge.history
@@ -101,6 +110,7 @@ class App:
         }
         reviewed = self._workspace.report_names()
         return {
+            "ready": True,
             "champions": [
                 {
                     "key": key,
@@ -114,6 +124,8 @@ class App:
             "teams": [{"name": t, "players": p} for t, p in sorted(history.rosters.items())],
             "accuracy": knowledge.draft_quality.accuracy,
             "gamesLearned": history.games,
+            "newest": knowledge.newest and f"{knowledge.newest:%Y-%m-%d}",
+            "habits": {"ban": knowledge.habit_quality.bans, "pick": knowledge.habit_quality.picks},
             "hasKey": self._workspace.has_riot_key(),
             "leaguePatch": installed_patch(),
             "patch": catalog.patch,
@@ -146,7 +158,9 @@ class App:
         )
         champions = [str(champion) for champion in body["champions"]]
         knowledge = await run_in_threadpool(self._load_knowledge)
-        room = DraftRoom(knowledge.history, knowledge.draft_model)
+        room = DraftRoom(
+            knowledge.history, knowledge.draft_model, knowledge.habits, knowledge.timing
+        )
         view = await run_in_threadpool(room.view, teams, champions)
         return dict(TypeAdapter(DraftView).dump_python(view, mode="json"))
 

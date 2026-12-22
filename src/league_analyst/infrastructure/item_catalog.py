@@ -22,7 +22,7 @@ STATS = {
 def load_items(file: Path, *, for_sale: bool = True) -> Mapping[int, Item]:
     """Without `for_sale`, this includes items that only upgrades and quests give."""
     if not file.is_file():
-        raise FileNotFoundError("Run `league-analyst fetch-vision` first")
+        raise FileNotFoundError("Get the newest games first, on the Data page")
     listing = json.loads(file.read_text(encoding="utf-8"))["data"]
     return {
         int(number): Item(

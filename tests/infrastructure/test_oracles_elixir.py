@@ -14,6 +14,8 @@ def test_reads_back_every_game(tmp_path: Path) -> None:
     found = list(OraclesElixirHistory([tmp_path / "2026.csv"]).matches())
     assert [game.draft for game in found] == [game.draft for game in season]
     assert [game.blue_won for game in found] == [game.blue_won for game in season]
+    assert [game.moves for game in found] == [game.moves for game in season]
+    assert [game.first_pick for game in found] == [game.first_pick for game in season]
     assert found[0].checkpoints[0].gold_lead == pytest.approx(season[0].checkpoints[0].gold_lead)
 
 

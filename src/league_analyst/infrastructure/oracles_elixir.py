@@ -10,7 +10,7 @@ from typing import Any
 
 import pandas as pd
 
-from league_analyst.domain.draft import Draft, Role, Side, TeamDraft
+from league_analyst.domain.draft import Action, Draft, Role, Side, TeamDraft, draft_order
 from league_analyst.domain.match import Checkpoint, Match
 from league_analyst.domain.players import Benchmarks, Stat
 from league_analyst.domain.pro_games import LaneLead, ProGame
@@ -106,7 +106,8 @@ class OraclesElixirHistory:
 
     def _read(self, file: Path) -> Iterator[Match]:
         skipped = 0
-        for game_id, game in self._games(file, {*COLUMNS, *CHECKPOINT_COLUMNS}):
+        wanted = {*COLUMNS, *CHECKPOINT_COLUMNS, "firstPick", "gamelength", *PICKS, *BANS}
+        for game_id, game in self._games(file, wanted):
             try:
                 yield _match(game_id, game)
             except (KeyError, ValueError):
@@ -175,13 +176,44 @@ def _match(game_id: str, game: Sequence[Row]) -> Match:
         raise ValueError("incomplete draft")
     blue = [row for row in players if row["side"] == "Blue"]
     red = [row for row in players if row["side"] == "Red"]
+    draft = Draft(_team(blue), _team(red))
+    first_pick, moves = _moves(game, draft)
+    seconds = float(game[0].get("gamelength", "nan"))
     return Match(
         game_id=game_id,
         played_at=datetime.fromisoformat(str(game[0]["date"])),
-        draft=Draft(_team(blue), _team(red)),
+        draft=draft,
         blue_won=bool(blue[0]["result"] == 1),
         checkpoints=_checkpoints(game),
+        first_pick=first_pick,
+        minutes=None if math.isnan(seconds) else seconds / 60,
+        moves=moves,
     )
+
+
+def _moves(game: Sequence[Row], draft: Draft) -> tuple[Side, tuple[str, ...]]:
+    """Every ban and pick in order. No moves when one is missing or doesn't match the draft."""
+    teams = {Side(row["side"].lower()): row for row in game if row["position"] == "team"}
+    first = next((side for side, row in teams.items() if row.get("firstPick") == 1), None)
+    if first is None or len(teams) < len(Side):
+        return Side.BLUE, ()
+    made = {
+        (action, side): iter([row.get(column) for column in columns])
+        for side, row in teams.items()
+        for action, columns in ((Action.BAN, BANS), (Action.PICK, PICKS))
+    }
+    moves = [next(made[turn]) for turn in draft_order(first)]
+    picks = {
+        move
+        for move, (action, _) in zip(moves, draft_order(first), strict=True)
+        if action is Action.PICK
+    }
+    if len(set(moves)) < len(moves) or picks != {
+        *draft.blue.picks.values(),
+        *draft.red.picks.values(),
+    }:
+        return first, ()
+    return first, tuple(str(move) for move in moves)
 
 
 def _team(rows: Sequence[Row]) -> TeamDraft:

@@ -20,6 +20,15 @@ class LogisticModel:
 
 
 @dataclass(frozen=True)
+class Promise:
+    """What a model said about some games, and what happened in them."""
+
+    said: float
+    happened: float
+    games: int
+
+
+@dataclass(frozen=True)
 class ModelQuality:
     """How a model did on games it had not seen, next to always guessing the average."""
 
@@ -27,6 +36,8 @@ class ModelQuality:
     accuracy: float
     log_loss: float
     baseline_log_loss: float
+    promises: tuple[Promise, ...] = ()
+    """In steps of ten percent. A model can be trusted when both numbers agree."""
 
     @property
     def beats_baseline(self) -> bool:

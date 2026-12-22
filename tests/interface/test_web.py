@@ -2,6 +2,7 @@ import json
 import time
 from collections.abc import Iterator
 from dataclasses import replace
+from datetime import date
 from pathlib import Path
 from typing import Any
 from unittest.mock import Mock
@@ -17,12 +18,15 @@ from league_analyst.application.report import (
 )
 from league_analyst.domain.draft import Draft, Role, Side, TeamDraft
 from league_analyst.infrastructure.champions import ChampionCatalog
+from league_analyst.infrastructure.downloads import DownloadError
+from league_analyst.infrastructure.pro_fights import ProFights
+from league_analyst.interface import updates
 from league_analyst.interface.answers import OWN_REQUEST
 from league_analyst.interface.web import App
 from league_analyst.interface.workspace import Workspace
 from tests.application.test_report import KNOWLEDGE, recording
 from tests.application.test_train import train
-from tests.builders import simulated_season
+from tests.builders import simulated_season, write_oracles_elixir
 from tests.domain.test_engagement import KNOWLEDGE as FIGHTS
 from tests.domain.test_pro_games import game as pro_game
 from tests.riot_samples import CHAMPIONS, write_replay
@@ -76,7 +80,7 @@ def finish(client: TestClient, path: str, body: dict[str, str]) -> dict[str, Any
 def test_professional_games_can_be_searched_opened_and_compared(
     client: TestClient, workspace: Workspace, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    assert "train" in client.get("/api/pro").json()["error"]
+    assert "Data page" in client.get("/api/pro").json()["error"]
     names = [f"{role}-{n}" for role in Role for n in (1, 2)]
     picks = {side: names[n::2] for n, side in enumerate(Side)}
     teams = [TeamDraft(side, dict(zip(Role, picks[side], strict=True))) for side in Side]
@@ -113,7 +117,7 @@ def test_professional_games_can_be_searched_opened_and_compared(
     question: dict[str, Any] = {"side": "blue", "clock": 1200, "fighters": fighters}
     (workspace.champions / "item.json").write_text('{"data": {}}', encoding="utf-8")
     sent = client.post("/api/fight", json=question, headers=OWN)
-    assert "learn-fights" in sent.json()["error"]
+    assert "Learn fights" in sent.json()["error"]
     workspace.fights.save(FIGHTS)
     sent = client.post("/api/fight", json=question, headers=OWN)
     assert sent.json()["engagement"]["verdict"] == "Coin flip"
@@ -134,6 +138,9 @@ def test_a_draft_updates_with_every_champion(client: TestClient) -> None:
     view = client.post("/api/draft", json=body, headers=OWN).json()
     assert len(view["steps"]) == 3
     assert (view["next_action"], view["next_side"]) == ("ban", "blue")
+    likely = [guess["champion"] for guess in view["likely"]]
+    assert len(likely) == 8
+    assert not {"mid-1", "mid-2"} & {*likely}
     body["champions"] = ["mid-1", "mid-1"]
     answer = client.post("/api/draft", json=body, headers=OWN)
     assert (answer.status_code, "only be banned" in answer.json()["error"]) == (400, True)
@@ -187,7 +194,68 @@ def test_videos_come_in_pieces_and_only_from_reviews(
     assert client.get("/video/riot-key.txt").status_code == 404
 
 
+def test_the_app_sets_itself_up_and_learns_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """From an empty folder: Google refuses, so the match file is added by hand."""
+    year = date.today().year
+    asked: list[int] = []
+
+    def refuse(wanted: int, folder: Path) -> Path:
+        asked.append(wanted)
+        raise DownloadError("Google Drive refused")
+
+    def icons(folder: Path) -> int:
+        folder.mkdir(parents=True)
+        listing = {"version": "16.24.1", "data": {"Gnar": {"name": "Gnar"}}}
+        (folder / "champion.json").write_text(json.dumps(listing), encoding="utf-8")
+        (folder / "item.json").write_text('{"data": {}}', encoding="utf-8")
+        return 1
+
+    monkeypatch.setattr(updates, "download_match_data", refuse)
+    monkeypatch.setattr(updates, "download_champion_icons", icons)
+    monkeypatch.setattr(updates, "latest_patch", lambda: "16.24.1")
+    app = App(Workspace(tmp_path), ()).build()
+
+    def run(**body: bool) -> Any:
+        assert client.post("/api/data", json=body, headers=OWN).json() == {"started": True}
+        while not client.get("/api/data").json()["update"]["done"]:
+            time.sleep(0.02)
+        return client.get("/api/data").json()
+
+    with TestClient(app, base_url="http://localhost") as client:
+        assert client.get("/api/state").json() == {"ready": False}
+        assert client.get("/api/data").json() == {"ready": False, "update": None, "years": []}
+        assert run()["update"]["error"] == "Google Drive refused"
+        assert asked == [year - 1]
+
+        for name, games in ((f"{year}_LoL_esports.csv", 150), (f"{year}_LoL_esports.csv", 200)):
+            write_oracles_elixir(tmp_path / "games.csv", simulated_season(games))
+            content = (tmp_path / "games.csv").read_bytes()
+            sent = client.put(f"/api/data/{name}", content=content, headers=OWN)
+            assert sent.json() == {"year": year}
+            found = run(games=False)
+            assert found["update"]["error"] is None
+            assert (found["games"], found["years"]) == (games, [str(year)])
+            assert client.get("/api/state").json()["gamesLearned"] == games
+            assert client.get("/api/pro").json()["total"] == games
+
+        # Leaguepedia is not asked in tests: without a collected game there is nothing to learn.
+        monkeypatch.setattr(ProFights, "collect", lambda self, games: iter([games]))
+        assert client.post("/api/data/fights", headers=OWN).json() == {"started": True}
+        while not client.get("/api/data").json()["update"]["done"]:
+            time.sleep(0.02)
+        found = client.get("/api/data").json()
+        assert found["update"]["step"] == "Learning which fights are won"
+        assert (found["fights"], bool(found["update"]["error"])) == (None, True)
+
+        for name, content in (("notes.csv", b"gameid"), (f"{year}_x.csv", b"<html>")):
+            sent = client.put(f"/api/data/{name}", content=content, headers=OWN)
+            assert (sent.status_code, "Oracle's Elixir" in sent.json()["error"]) == (400, True)
+        assert client.get("/api/data").json()["years"] == [str(year)]
+
+
 def test_a_catalog_is_needed(tmp_path: Path) -> None:
-    with pytest.raises(FileNotFoundError, match="fetch-vision"):
+    with pytest.raises(FileNotFoundError, match="Data page"):
         Workspace(tmp_path).catalog()
     assert ChampionCatalog({"MonkeyKing": "Wukong"}, tmp_path).display_name("monkeyking")

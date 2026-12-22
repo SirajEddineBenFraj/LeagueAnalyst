@@ -140,8 +140,12 @@ def test_the_library_keeps_every_game(tmp_path: Path) -> None:
     found = library.find("G3")
     assert found is not None
     assert found.kills[Side.BLUE] == 12
-    assert found.bans[Side.RED] == ("X1", "X2", "X3", "X4", "X5")
+    assert len(set(found.bans[Side.RED])) == 5
     assert library.find("missing") is None
+
+    # Another part of the app updates the same file.
+    ProLibrary(tmp_path / "pro.sqlite").save(library.games()[:5])
+    assert len(library.games()) == 5
 
 
 def test_measures_pauses_in_real_time() -> None:

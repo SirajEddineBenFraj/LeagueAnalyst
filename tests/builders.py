@@ -5,7 +5,7 @@ import random
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from league_analyst.domain.draft import Draft, Role, Side, TeamDraft
+from league_analyst.domain.draft import Action, Draft, Role, Side, TeamDraft, draft_order
 from league_analyst.domain.logistic import sigmoid
 from league_analyst.domain.match import Checkpoint, Match
 
@@ -49,8 +49,34 @@ def simulated_season(games: int, seed: int = 1) -> list[Match]:
             for t, p in zip(teams, picks, strict=True)
         )
         played_at = START + timedelta(hours=number)
-        season.append(Match(f"G{number}", played_at, Draft(blue, red), blue_won, checkpoints))
+        # Its own chances, so that how games are drafted never changes who wins them.
+        drafting = random.Random(f"{seed} {number}")
+        first = drafting.choice(list(Side))
+        moves = _drafted(drafting, Draft(blue, red), first)
+        season.append(
+            Match(f"G{number}", played_at, Draft(blue, red), blue_won, checkpoints, first, moves)
+        )
     return season
+
+
+def _drafted(rng: random.Random, picks: Draft, first: Side) -> tuple[str, ...]:
+    """T0 always bans "mid-7" first when it is free, and picks its support before the others."""
+    taken = {*picks.blue.picks.values(), *picks.red.picks.values()}
+    free = [f"{role}-{n}" for role in Role for n in range(8) if f"{role}-{n}" not in taken]
+    rng.shuffle(free)
+    left = {side: list(picks.side(side).picks.values()) for side in Side}
+    for side in Side:
+        rng.shuffle(left[side])
+        if picks.side(side).team == "T0":
+            left[side].sort(key=lambda champion: not champion.startswith("support"))
+    moves = []
+    for action, side in draft_order(first):
+        if action is Action.PICK:
+            moves.append(left[side].pop(0))
+            continue
+        wanted = picks.side(side).team == "T0" and "mid-7" in free
+        moves.append(free.pop(free.index("mid-7") if wanted else 0))
+    return tuple(moves)
 
 
 def write_oracles_elixir(path: Path, matches: list[Match]) -> None:
@@ -59,17 +85,25 @@ def write_oracles_elixir(path: Path, matches: list[Match]) -> None:
     fields = ["gameid", "date", "side", "position", "teamname", "playername", "champion", "result"]
     numbers = {"gamelength": 1800, "total cs": 240, "totalgold": 12000, "dpm": 500, "vspm": 1}
     numbers |= {"deaths": 3, "game": 1, "patch": 16.24, "teamkills": 12}
-    names = {"league": "LCK"} | {f"ban{number}": f"X{number}" for number in range(1, 6)}
-    names |= {f"pick{number}": f"P{number}" for number in range(1, 6)}
+    bans = [f"ban{number}" for number in range(1, 6)]
+    picks = [f"pick{number}" for number in range(1, 6)]
+    names = {"league": "LCK", "firstPick": 0} | dict.fromkeys([*bans, *picks], "")
     with path.open("w", newline="", encoding="utf-8") as file:
         writer = csv.DictWriter(file, [*fields, *stats, *numbers, *names, "firstdragon"])
         writer.writeheader()
         for game in matches:
             for side in Side:
                 picked = game.draft.side(side)
+                order = draft_order(game.first_pick)
+                turns = [*zip(order, game.moves, strict=False)]
+                made = {"firstPick": int(side is game.first_pick)}
+                for action, columns in ((Action.BAN, bans), (Action.PICK, picks)):
+                    mine = [champion for turn, champion in turns if turn == (action, side)]
+                    made |= dict(zip(columns, mine, strict=False))
                 shared = (
                     numbers
                     | names
+                    | made
                     | {
                         "gameid": game.game_id,
                         "date": f"{game.played_at:%Y-%m-%d %H:%M:%S}",

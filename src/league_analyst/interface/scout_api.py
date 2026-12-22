@@ -39,7 +39,7 @@ class ScoutApi:
         self._jobs = jobs
         self._library = workspace.pro_library()
         self._junglers: dict[str, JunglerScout] = {}
-        self._matchups: dict[tuple[Role, str, str], Record] | None = None
+        self._matchups: tuple[list[ProGame], dict[tuple[Role, str, str], Record]] | None = None
 
     @property
     def routes(self) -> list[Route]:
@@ -111,9 +111,10 @@ class ScoutApi:
         return found
 
     def _table(self) -> dict[tuple[Role, str, str], Record]:
-        if self._matchups is None:
-            self._matchups = matchup_table(self._library.games())
-        return self._matchups
+        games = self._library.games()
+        if self._matchups is None or self._matchups[0] is not games:
+            self._matchups = games, matchup_table(games)
+        return self._matchups[1]
 
     def _watch(self, team: str) -> None:
         library: list[ProGame] = self._library.games()

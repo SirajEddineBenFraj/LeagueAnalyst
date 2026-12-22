@@ -1,10 +1,13 @@
 import asyncio
+import time
+from collections.abc import Iterator
+from threading import Event
 from typing import Any
 from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-from league_analyst.interface.jobs import Job
+from league_analyst.interface.jobs import Job, Jobs
 from league_analyst.interface.pro_api import ProApi
 from league_analyst.interface.scout_api import ScoutApi
 
@@ -18,6 +21,29 @@ class EndsWhileReading(dict[Any, Any]):
     def get(self, key: Any, default: Any = None) -> Any:
         self._job.done = True
         return default
+
+
+def test_work_says_what_it_is_doing_and_is_forgotten_when_it_is_done() -> None:
+    go_on = Event()
+
+    def work() -> Iterator[str]:
+        yield "first"
+        yield "second"
+        go_on.wait(5)
+        raise ValueError("no luck")
+
+    jobs = Jobs()
+    job = jobs.start("work", work)
+    while job.step != "second":
+        time.sleep(0.001)
+    jobs.forget()
+    assert jobs.get("work") is job
+    go_on.set()
+    while not job.done:
+        time.sleep(0.001)
+    assert job.error == "no luck"
+    jobs.forget()
+    assert jobs.get("work") is None
 
 
 @pytest.fixture

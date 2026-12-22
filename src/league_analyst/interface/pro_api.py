@@ -93,7 +93,7 @@ class ProApi:
     def _games(self) -> list[ProGame]:
         games = self._library.games()
         if not games:
-            raise FileNotFoundError("Run `league-analyst train` to fill the library")
+            raise FileNotFoundError("Get the newest games first, on the Data page")
         return games
 
     async def _is_old(self, name: str) -> bool:

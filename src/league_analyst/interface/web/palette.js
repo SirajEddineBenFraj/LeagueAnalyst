@@ -13,7 +13,7 @@ import { slideTab, spot } from "./fx.js";
 const MOST = 11;
 const PAGES = [
   ["Home", "home"], ["Opponents", "prep"], ["Draft room", "draft"], ["Playbook", "playbook"], ["My team", "team"], ["Matchups", "matchup"], ["Builds", "champion"], ["Tier lists", "tiers"],
-  ["Pro games", "pro"], ["Fight lab", "fight"], ["My games", "replays"],
+  ["Pro games", "pro"], ["Fight lab", "fight"], ["My games", "replays"], ["Data and accuracy", "data"],
 ];
 
 export function openPalette(state) {
